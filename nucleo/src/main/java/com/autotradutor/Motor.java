@@ -197,6 +197,34 @@ public final class Motor {
 
 	/** Um texto: protege marcadores, gera candidatas, recoloca marcadores e aplica o glossário. null = fica em inglês. */
 	static String traduzirUm(Tradutor t, Glossario gl, String ingles) throws ai.onnxruntime.OrtException {
+		if (!QUEBRAS.matcher(ingles).find()) return traduzirParagrafo(t, gl, ingles);
+		// Vários parágrafos: um de cada vez (o modelo é treinado em frases e se perde em textos longos).
+		// As quebras de linha ficam exatamente como no original. Se um parágrafo falhar, o texto todo fica em inglês.
+		StringBuilder sb = new StringBuilder();
+		java.util.regex.Matcher m = QUEBRAS.matcher(ingles);
+		int fim = 0;
+		while (true) {
+			boolean achou = m.find();
+			String parte = ingles.substring(fim, achou ? m.start() : ingles.length());
+			if (!Marcadores.temLetras(parte)) {
+				sb.append(parte);
+			} else {
+				String antes = parte.substring(0, parte.length() - parte.stripLeading().length());
+				String depois = parte.substring(parte.stripTrailing().length());
+				String r = traduzirParagrafo(t, gl, parte.strip());
+				if (r == null) return null;
+				sb.append(antes).append(r).append(depois);
+			}
+			if (!achou) break;
+			sb.append(m.group());
+			fim = m.end();
+		}
+		return sb.toString();
+	}
+
+	private static final java.util.regex.Pattern QUEBRAS = java.util.regex.Pattern.compile("\\R+");
+
+	private static String traduzirParagrafo(Tradutor t, Glossario gl, String ingles) throws ai.onnxruntime.OrtException {
 		Marcadores.Protegido p = Marcadores.proteger(ingles);
 		List<String> boas = new ArrayList<>();
 		for (String c : t.traduzir(p.texto())) {

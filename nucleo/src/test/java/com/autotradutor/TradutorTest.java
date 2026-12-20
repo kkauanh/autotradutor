@@ -145,6 +145,21 @@ class TradutorTest {
 		assertTrue(frasesOk >= frases.size() * 0.9, "muitas frases ficaram em inglês: " + frasesOk);
 	}
 
+	/** Texto com vários parágrafos: traduz um de cada vez e mantém as quebras de linha exatamente como estavam. */
+	@Test
+	void variosParagrafos() throws Exception {
+		assumeTrue(tradutor != null, "modelo não está no disco");
+		String r = Motor.traduzirUm(tradutor, GLOSSARIO, "Open the door.\n\nClose the window.\n%s");
+		System.out.println("parágrafos -> " + r.replace("\n", "\\n"));
+		assertNotNull(r);
+		String[] partes = r.split("\n", -1);
+		assertEquals(4, partes.length);
+		assertEquals("", partes[1]);
+		assertEquals("%s", partes[3]);
+		assertTrue(partes[0].toLowerCase().contains("porta"), partes[0]);
+		assertTrue(partes[2].toLowerCase().contains("janela"), partes[2]);
+	}
+
 	@Test
 	void glossarioCorrigeTermoDoJogo() throws Exception {
 		assumeTrue(tradutor != null, "modelo não está no disco");
