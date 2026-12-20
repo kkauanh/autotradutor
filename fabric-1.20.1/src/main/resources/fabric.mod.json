@@ -1,0 +1,22 @@
+{
+	"schemaVersion": 1,
+	"id": "autotradutor",
+	"version": "${version}",
+	"name": "AutoTradutor",
+	"description": "Traduz automaticamente para pt_br os textos de mods sem traducao.",
+	"license": "LGPL-3.0-only",
+	"icon": "assets/autotradutor/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.autotradutor.AutoTradutor"
+		]
+	},
+	"accessWidener": "autotradutor.accesswidener",
+	"depends": {
+		"fabricloader": ">=0.14.21",
+		"minecraft": "~1.20.1",
+		"java": ">=17",
+		"fabric-api": "*"
+	}
+}

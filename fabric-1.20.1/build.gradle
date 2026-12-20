@@ -12,6 +12,11 @@ sourceSets.main.java.srcDir rootProject.file("nucleo/src/main/java")
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
+loom {
+	// Libera o mapa de textos do idioma carregado (ClientLanguage.storage) para acrescentar as traduções.
+	accessWidenerPath = file("src/main/resources/autotradutor.accesswidener")
+}
+
 configurations {
 	// Mods "de produção" para o teste do .jar final (como estão no CurseForge/Modrinth).
 	modsDeProducao { transitive = false }

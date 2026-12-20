@@ -1,0 +1,4 @@
+accessWidener v2 named
+# O mapa de textos do idioma carregado: o AutoTradutor acrescenta as traduções nele (Idioma.injetar).
+accessible field net/minecraft/client/resources/language/ClientLanguage storage Ljava/util/Map;
+mutable field net/minecraft/client/resources/language/ClientLanguage storage Ljava/util/Map;

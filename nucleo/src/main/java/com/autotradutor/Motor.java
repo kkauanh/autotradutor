@@ -86,6 +86,13 @@ public final class Motor {
 		return config.cantoIndicador;
 	}
 
+	/** O idioma deixou de ser pt_br: para a tradução em segundo plano e a revisão, e esconde o indicador. */
+	public void parar() {
+		geracao.incrementAndGet();
+		revisao.parar();
+		Progresso.parar();
+	}
+
 	/**
 	 * Chamado na thread do jogo depois de cada carga de idiomas, só quando o idioma é pt_br.
 	 *
