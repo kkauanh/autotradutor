@@ -1,0 +1,24 @@
+pluginManagement {
+	repositories {
+		maven {
+			name = 'Fabric'
+			url = 'https://maven.fabricmc.net/'
+		}
+		maven {
+			name = 'NeoForged'
+			url = 'https://maven.neoforged.net/releases'
+		}
+		mavenCentral()
+		gradlePluginPortal()
+	}
+}
+
+plugins {
+	// Baixa sozinho o JDK 21 que o NeoForge 1.21.1 precisa (fica na pasta do Gradle).
+	id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'autotradutor'
+
+// nucleo: o motor de tradução (Java puro). fabric/neoforge: a cola com cada versão do Minecraft.
+include 'nucleo', 'fabric', 'fabric-1.20.1', 'neoforge'

@@ -1,0 +1,30 @@
+// O motor de tradução, sem Minecraft. Este projeto só compila e testa o motor;
+// os .jar do mod (fabric/ e neoforge/) incluem o código-fonte daqui diretamente.
+plugins {
+	id 'java'
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	// As versões que o Minecraft 1.21.1 já traz (o 26.4 traz versões mais novas e compatíveis).
+	implementation "com.google.code.gson:gson:2.10.1"
+	implementation "org.slf4j:slf4j-api:2.0.9"
+	implementation "com.microsoft.onnxruntime:onnxruntime:${project.onnxruntime_version}"
+
+	testImplementation platform("org.junit:junit-bom:5.13.4")
+	testImplementation "org.junit.jupiter:junit-jupiter"
+	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+test {
+	useJUnitPlatform()
+}
+
+// Java 17: roda no Fabric 1.20.1 (Java 17), no NeoForge 1.21.1 (Java 21) e no Fabric 26.4 (Java 25).
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 17
+	it.options.encoding = "UTF-8"
+}

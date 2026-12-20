@@ -1,0 +1,55 @@
+plugins {
+	// A 1.20.1 vem com nomes embaralhados: esta variante do Loom "desembaralha" com os nomes oficiais da Mojang.
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+}
+
+base {
+	archivesName = "autotradutor-fabric-1.20.1"
+}
+
+// O motor (nucleo/) entra compilado dentro deste .jar.
+sourceSets.main.java.srcDir rootProject.file("nucleo/src/main/java")
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+configurations {
+	// Mods "de produção" para o teste do .jar final (como estão no CurseForge/Modrinth).
+	modsDeProducao { transitive = false }
+}
+
+dependencies {
+	modsDeProducao "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version_1201}"
+
+	minecraft "com.mojang:minecraft:1.20.1"
+	mappings loom.officialMojangMappings()
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version_1201}"
+	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version_1201}"
+
+	// Tradutor offline. "include" coloca a biblioteca dentro do .jar do mod.
+	implementation "com.microsoft.onnxruntime:onnxruntime:${project.onnxruntime_version}"
+	include "com.microsoft.onnxruntime:onnxruntime:${project.onnxruntime_version}"
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 17
+	it.options.encoding = "UTF-8"
+}
+
+// Teste do .jar final num Minecraft 1.20.1 de PRODUÇÃO (como um perfil real), sem o código deste projeto:
+//   gradlew :fabric-1.20.1:testeJar             (só o mod + Fabric API)
+//   gradlew :fabric-1.20.1:testeJar -PcomMods   (+ os mods de idioma de mods-de-teste/, baixados do Modrinth)
+tasks.register("testeJar", net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+	mods.from(tasks.named("remapJar"))
+	mods.from(configurations.modsDeProducao)
+	if (project.hasProperty("comMods")) mods.from(fileTree("mods-de-teste") { include "*.jar" })
+	runDir = project.layout.projectDirectory.dir("run-jar")
+	javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }
+}

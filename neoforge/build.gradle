@@ -1,0 +1,59 @@
+plugins {
+	id 'net.neoforged.moddev' version "${moddev_version}"
+}
+
+base {
+	archivesName = "autotradutor-neoforge"
+}
+
+// O motor (nucleo/) entra compilado dentro deste .jar.
+sourceSets.main.java.srcDir rootProject.file("nucleo/src/main/java")
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories {
+	mavenCentral()
+}
+
+neoForge {
+	version = project.neoforge_version
+	runs {
+		client {
+			client()
+		}
+		// Teste do .jar final, como num perfil real: o mod NÃO vem deste projeto, só de run-jar/mods/.
+		// Rodar com: gradlew :neoforge:runTesteJar -PtesteJar
+		testeJar {
+			client()
+			gameDirectory = project.file("run-jar")
+			loadedMods = []
+		}
+	}
+	mods {
+		autotradutor {
+			sourceSet sourceSets.main
+		}
+	}
+}
+
+dependencies {
+	// Tradutor offline. "jarJar" coloca a biblioteca dentro do .jar do mod (como o "include" do Fabric).
+	implementation "com.microsoft.onnxruntime:onnxruntime:${project.onnxruntime_version}"
+	jarJar "com.microsoft.onnxruntime:onnxruntime:${project.onnxruntime_version}"
+	// No ambiente de teste, bibliotecas que não são mods precisam ir explicitamente para o jogo.
+	// (No teste do .jar final fica de fora, para provar que a cópia de dentro do .jar funciona.)
+	if (!project.hasProperty("testeJar")) additionalRuntimeClasspath "com.microsoft.onnxruntime:onnxruntime:${project.onnxruntime_version}"
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+	filesMatching("META-INF/neoforge.mods.toml") {
+		expand "version": version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 21
+	it.options.encoding = "UTF-8"
+}
