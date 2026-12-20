@@ -59,15 +59,16 @@ final class Tokenizador {
 		List<Integer> ids = new ArrayList<>();
 		ids.add(lang);
 		if (!t.isEmpty()) {
+			// Como o MarianTokenizer: a peça (mesmo a que o SentencePiece não conhece, ex.: "ç") é procurada no vocabulário.
 			for (String peca : segmentar("▁" + t.replace(' ', '▁'))) {
-				ids.add(peca == null ? unk : vocab.getOrDefault(peca, unk));
+				ids.add(vocab.getOrDefault(peca, unk));
 			}
 		}
 		ids.add(eos);
 		return ids.stream().mapToInt(Integer::intValue).toArray();
 	}
 
-	/** Viterbi do unigram: escolhe a divisão em peças com maior pontuação total. null = desconhecido. */
+	/** Viterbi do unigram: escolhe a divisão em peças com maior pontuação total. Desconhecidos seguidos viram uma peça só. */
 	private List<String> segmentar(String s) {
 		int n = s.length();
 		double[] melhor = new double[n + 1];
@@ -99,11 +100,13 @@ final class Tokenizador {
 			}
 		}
 		List<String> out = new ArrayList<>();
+		boolean anteriorDesconhecido = false;
 		for (int fim = n; fim > 0; fim = inicio[fim]) {
-			boolean unkAqui = desconhecido[fim];
-			// O SentencePiece junta desconhecidos seguidos num só <unk>.
-			if (unkAqui && !out.isEmpty() && out.get(out.size() - 1) == null) continue;
-			out.add(unkAqui ? null : s.substring(inicio[fim], fim));
+			String peca = s.substring(inicio[fim], fim);
+			// O SentencePiece junta desconhecidos seguidos numa peça só (o texto deles, que depois vira <unk> ou não).
+			if (desconhecido[fim] && anteriorDesconhecido) out.set(out.size() - 1, peca + out.get(out.size() - 1));
+			else out.add(peca);
+			anteriorDesconhecido = desconhecido[fim];
 		}
 		java.util.Collections.reverse(out);
 		return out;
