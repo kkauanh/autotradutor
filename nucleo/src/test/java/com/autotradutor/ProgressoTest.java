@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProgressoTest {
+	@org.junit.jupiter.api.BeforeEach
 	@AfterEach
 	void limpar() {
 		Progresso.parar();

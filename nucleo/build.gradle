@@ -28,3 +28,13 @@ tasks.withType(JavaCompile).configureEach {
 	it.options.release = 17
 	it.options.encoding = "UTF-8"
 }
+
+// Medição de velocidade do tradutor (fora dos testes automáticos):
+//   gradlew :nucleo:medirVelocidade -Pamostra=textos.json [-Pmodelo=PASTA] [-Pgrade=1x3,4x1,...]
+tasks.register("medirVelocidade", JavaExec) {
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = "com.autotradutor.MedirVelocidade"
+	args = [project.findProperty("amostra") ?: "", project.findProperty("modelo") ?: "../fabric-1.20.1/run-jar/config/autotradutor/modelo",
+	        project.findProperty("grade") ?: ""]
+	jvmArgs "--enable-native-access=ALL-UNNAMED"
+}

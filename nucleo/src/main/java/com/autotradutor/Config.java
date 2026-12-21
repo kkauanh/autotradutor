@@ -26,6 +26,8 @@ final class Config {
 	String idiomaDestino = "pt";
 	/** Núcleos de CPU para o tradutor. 0 = automático (um quarto dos núcleos). */
 	int threads = 0;
+	/** Força total: quantos textos ao mesmo tempo. 0 = automático (núcleos / threads, entre 2 e 8). */
+	int turboParalelo = 0;
 	boolean indicador = true;
 	String cantoIndicador = "superior_esquerdo";
 	boolean revisaoOnline = false;
@@ -66,6 +68,7 @@ final class Config {
 		if (!modeloUrl.endsWith("/")) modeloUrl += "/";
 		if (idiomaDestino == null || idiomaDestino.isBlank()) idiomaDestino = p.idiomaDestino;
 		if (threads < 0) threads = 0;
+		if (turboParalelo < 0) turboParalelo = 0;
 		if (cantoIndicador == null || !cantoIndicador.matches("(superior|inferior)_(esquerdo|direito)")) cantoIndicador = p.cantoIndicador;
 		if (emailMyMemory == null) emailMyMemory = "";
 		return this;

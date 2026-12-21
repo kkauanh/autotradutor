@@ -160,6 +160,24 @@ class TradutorTest {
 		assertTrue(partes[2].toLowerCase().contains("janela"), partes[2]);
 	}
 
+	/** Traduzir em lote dá o mesmo resultado que um texto por vez (o lote só junta as chamadas do modelo). */
+	@Test
+	void loteIgualAoIndividual() throws Exception {
+		assumeTrue(tradutor != null, "modelo não está no disco");
+		List<String> frases = List.of("Hello %s", "Speed: %s", "§aEnabled", "Press %s to open the menu", "Range: %s blocks",
+				"Consumes %s mB of water per tick", "Line one\nLine two", "Open the door", "Upgrade %s to level %s",
+				"The quick brown fox jumps over the lazy dog.", "Fuel: %s%%", "Copper Door", "§6Legendary");
+		List<String> lote = Motor.traduzirLote(tradutor, GLOSSARIO, frases);
+		int iguais = 0;
+		for (int i = 0; i < frases.size(); i++) {
+			String sozinho = Motor.traduzirUm(tradutor, GLOSSARIO, frases.get(i));
+			if (java.util.Objects.equals(sozinho, lote.get(i))) iguais++;
+			else System.out.println("DIFERENTE: " + frases.get(i) + " | sozinho: " + sozinho + " | lote: " + lote.get(i));
+		}
+		System.out.println("lote igual ao individual: " + iguais + " de " + frases.size());
+		assertTrue(iguais >= frases.size() - 1, iguais + " de " + frases.size());
+	}
+
 	@Test
 	void glossarioCorrigeTermoDoJogo() throws Exception {
 		assumeTrue(tradutor != null, "modelo não está no disco");

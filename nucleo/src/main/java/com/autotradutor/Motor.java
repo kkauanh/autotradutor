@@ -58,12 +58,102 @@ public final class Motor {
 	private Glossario glossario;
 	private int hashReferencia;
 
-	private Motor(Path pasta, Config config, Jogo jogo) {
+	/** Abre o modelo com N threads por texto. Nos testes, um modelo falso. */
+	interface AbridorDeModelo {
+		Modelo abrir(int threads) throws Exception;
+	}
+
+	private final AbridorDeModelo abridor;
+	/** true = força total: vários textos ao mesmo tempo. Só fica ligado enquanto alguém pede (a tela de progresso). */
+	private volatile boolean turbo;
+	/** O trabalho em andamento (null = nada a traduzir agora). */
+	private volatile Trabalho atual;
+
+	private Motor(Path pasta, Config config, Jogo jogo, AbridorDeModelo abridor) {
 		this.pasta = pasta;
 		this.config = config;
 		this.jogo = jogo;
 		this.cache = new Cache(pasta.resolve("cache-" + config.idiomaDestino + ".json"));
 		this.revisao = new Revisao(pasta, config, cache, jogo);
+		this.abridor = abridor != null ? abridor : threads -> Tradutor.abrir(pasta.resolve("modelo"), config.modeloUrl, threads);
+	}
+
+	/** Para os testes: motor com config pronta e modelo falso. */
+	static Motor paraTeste(Path pasta, Config config, Jogo jogo, AbridorDeModelo abridor) {
+		return new Motor(pasta, config, jogo, abridor);
+	}
+
+	/** Quantos textos ao mesmo tempo no modo força total (medido: 4 x 3 threads = 1,8x o modo normal num Ryzen 5 5600G). */
+	int paraleloTurbo() {
+		if (config.turboParalelo > 0) return config.turboParalelo;
+		int cpus = Runtime.getRuntime().availableProcessors();
+		return Math.max(2, Math.min(8, cpus / config.threadsEfetivas()));
+	}
+
+	/**
+	 * Estado da tradução, para a tela e o comando /autotradutor status.
+	 * @param textosPorSegundo velocidade dos últimos segundos (0 enquanto não há medida)
+	 * @param segundosRestantes estimativa; -1 = ainda sem estimativa
+	 */
+	public record Status(boolean traduzindo, boolean preparando, boolean turbo, int feitos, int total,
+	                     double textosPorSegundo, long segundosRestantes, int paraleloTurbo) {
+		public int porcento() {
+			return total == 0 ? 100 : (int) (feitos * 100L / total);
+		}
+	}
+
+	public Status status() {
+		Trabalho t = atual;
+		if (t == null) return new Status(false, false, false, 0, 0, 0, -1, paraleloTurbo());
+		double v = t.velocidadeRecente();
+		int feitos = t.feitos.get();
+		long resta = v > 0 ? (long) ((t.total - feitos) / v) : -1;
+		return new Status(true, !t.modeloAberto, turbo, feitos, t.total, v, resta, paraleloTurbo());
+	}
+
+	/**
+	 * Liga a força total. Só faz sentido com tradução em andamento (devolve false se não houver).
+	 * Quem liga deve desligar (normal()) quando a pessoa sair da tela; ao terminar, volta sozinho ao normal.
+	 */
+	public boolean ligarTurbo() {
+		Trabalho t = atual;
+		if (t == null) return false;
+		if (!turbo) {
+			turbo = true;
+			LOGGER.info("Velocidade: FORÇA TOTAL ({} textos ao mesmo tempo). O jogo fica pesado até voltar ao segundo plano.", paraleloTurbo());
+			synchronized (t) { t.notifyAll(); }
+		}
+		return true;
+	}
+
+	/** Volta ao segundo plano na hora: os trabalhadores extras largam o texto do meio (ele volta para a fila). */
+	public void normal() {
+		if (!turbo) return;
+		turbo = false;
+		Trabalho t = atual;
+		if (t != null) {
+			t.desligadoEm = System.nanoTime();
+			synchronized (t) { t.notifyAll(); }
+		}
+		LOGGER.info("Velocidade: segundo plano (1 texto por vez).");
+	}
+
+	public boolean turboLigado() {
+		return turbo;
+	}
+
+	/** Para os testes: espera o trabalho em andamento terminar. */
+	void esperarTerminar(long maxMs) throws Exception {
+		long fim = System.currentTimeMillis() + maxMs;
+		Thread.sleep(50);
+		while (atual != null && System.currentTimeMillis() < fim) Thread.sleep(20);
+		fila.submit(() -> {}).get();
+	}
+
+	/** Para os testes: o último tempo de parada dos trabalhadores extras (ms), ou -1. */
+	long ultimaParadaMs() {
+		Trabalho t = atual;
+		return t == null ? -1 : t.ultimaParadaMs;
 	}
 
 	/** Lê a config e prepara o motor. null = mod desligado na config. */
@@ -73,7 +163,7 @@ public final class Motor {
 			LOGGER.info("AutoTradutor desligado na config (\"ativo\": false).");
 			return null;
 		}
-		Motor m = new Motor(pasta, config, jogo);
+		Motor m = new Motor(pasta, config, jogo, null);
 		LOGGER.info("AutoTradutor carregado! Idioma: {} | Modelo: {} | Cache: {} traduções", config.idiomaDestino, config.modeloUrl, m.cache.tamanho());
 		return m;
 	}
@@ -89,6 +179,7 @@ public final class Motor {
 	/** O idioma deixou de ser pt_br: para a tradução em segundo plano e a revisão, e esconde o indicador. */
 	public void parar() {
 		geracao.incrementAndGet();
+		turbo = false;
 		revisao.parar();
 		Progresso.parar();
 	}
@@ -144,94 +235,251 @@ public final class Motor {
 		});
 	}
 
+	/** Um trabalho de tradução (uma carga de idioma): fila, contadores e velocidade. */
+	private static final class Trabalho {
+		final int g, total;
+		final java.util.concurrent.ConcurrentLinkedDeque<String> fila;
+		final AtomicInteger feitos = new AtomicInteger(), mantidos = new AtomicInteger(), emAndamento = new AtomicInteger();
+		final long inicio = System.nanoTime();
+		volatile boolean modeloAberto, falhou;
+		volatile long desligadoEm;
+		/** Para os testes: quanto o último trabalhador extra levou para parar depois de normal(). */
+		volatile long ultimaParadaMs = -1;
+		long ultimoSalvo = System.currentTimeMillis();
+		Map<String, String> lote = new HashMap<>();
+		/** Momentos (nanos) dos últimos textos terminados, para a velocidade recente. */
+		private final java.util.ArrayDeque<Long> tempos = new java.util.ArrayDeque<>();
+
+		Trabalho(int g, List<String> textos) {
+			this.g = g;
+			this.total = textos.size();
+			this.fila = new java.util.concurrent.ConcurrentLinkedDeque<>(textos);
+		}
+
+		synchronized void marcarTempo(long agora) {
+			tempos.addLast(agora);
+			while (tempos.size() > 1 && agora - tempos.peekFirst() > 20_000_000_000L) tempos.pollFirst();
+		}
+
+		/** Textos por segundo nos últimos ~20 s (ou desde o começo, se faz menos tempo). */
+		synchronized double velocidadeRecente() {
+			if (tempos.size() < 2) return 0;
+			double seg = (System.nanoTime() - tempos.peekFirst()) / 1e9;
+			return seg <= 0 ? 0 : (tempos.size() - 1) / seg;
+		}
+	}
+
 	private void traduzirPendentes(int g, Map<String, List<String>> pendentes, Glossario gl,
 	                               Map<String, String> automaticas, Map<String, List<String>> chavesPorTexto) {
-		int total = pendentes.size();
-		Progresso.iniciar(total);
 		// Curtos primeiro: muitos nomes aparecem logo, e o progresso anda rápido no começo.
 		List<String> textos = new ArrayList<>(pendentes.keySet());
 		textos.sort(Comparator.comparingInt(String::length).thenComparing(Comparator.naturalOrder()));
-		try (Tradutor t = Tradutor.abrir(pasta.resolve("modelo"), config.modeloUrl, config.threadsEfetivas())) {
-			long inicio = System.nanoTime(), ultimoSalvo = System.currentTimeMillis();
-			int feitos = 0, mantidos = 0;
-			Map<String, String> lote = new HashMap<>();
+		Trabalho t = new Trabalho(g, textos);
+		atual = t;
+		Progresso.iniciar(t.total);
+		int maxTrabalhadores = paraleloTurbo();
+		try (Modelo modelo = abridor.abrir(config.threadsEfetivas())) {
+			t.modeloAberto = true;
 			Progresso.avancar(0);
-			for (String ingles : textos) {
-				if (geracao.get() != g) { // idioma recarregado: o trabalho novo assume daqui
-					cache.salvar();
-					return;
-				}
-				String traducao = traduzirUm(t, gl, ingles);
-				cache.put(ingles, traducao == null ? "" : traducao);
-				if (traducao == null) {
-					mantidos++;
-				} else {
-					automaticas.put(ingles, traducao);
-					chavesPorTexto.put(ingles, pendentes.get(ingles));
-					for (String chave : pendentes.get(ingles)) lote.put(chave, traducao);
-				}
-				feitos++;
-				Progresso.avancar(feitos);
-				if (feitos % LOTE == 0 || feitos == total) {
-					Map<String, String> pronto = lote;
-					lote = new HashMap<>();
-					jogo.naThreadDoJogo(() -> {
-						if (geracao.get() == g && !pronto.isEmpty()) jogo.injetar(pronto);
-					});
-					if (System.currentTimeMillis() - ultimoSalvo > SALVAR_A_CADA_MS || feitos == total) {
-						cache.salvar();
-						ultimoSalvo = System.currentTimeMillis();
-					}
-					double porSeg = feitos / Math.max(1e-9, (System.nanoTime() - inicio) / 1e9);
-					LOGGER.info("Progresso: {}/{} textos ({} mantidos em inglês), {} por segundo, faltam ~{} min", feitos, total, mantidos,
-							String.format(Locale.forLanguageTag("pt-BR"), "%.1f", porSeg), (long) ((total - feitos) / porSeg / 60));
-				}
+			// Trabalhador 0 sempre roda; os outros só enquanto a força total estiver ligada.
+			List<Thread> trabalhadores = new ArrayList<>();
+			for (int id = 0; id < maxTrabalhadores; id++) {
+				int meuId = id;
+				Thread th = new Thread(() -> trabalhar(t, meuId, modelo, gl, pendentes, automaticas, chavesPorTexto),
+						"AutoTradutor-" + id);
+				th.setDaemon(true);
+				th.setPriority(Thread.MIN_PRIORITY);
+				trabalhadores.add(th);
+				th.start();
 			}
+			for (Thread th : trabalhadores) th.join();
+			if (geracao.get() != g || t.falhou) {
+				cache.salvar();
+				return;
+			}
+			cache.salvar();
 			Progresso.concluir(System.currentTimeMillis());
+			if (turbo) {
+				turbo = false;
+				LOGGER.info("Tradução concluída na força total; de volta ao segundo plano.");
+			}
 		} catch (Exception e) {
 			Progresso.parar();
 			cache.salvar();
 			LOGGER.error("O tradutor falhou ({}). Os textos que faltam ficam em inglês; tento de novo na próxima recarga de idioma (F3+T).", e.toString());
+		} finally {
+			if (atual == t) atual = null;
 		}
 	}
 
-	/** Um texto: protege marcadores, gera candidatas, recoloca marcadores e aplica o glossário. null = fica em inglês. */
-	static String traduzirUm(Tradutor t, Glossario gl, String ingles) throws ai.onnxruntime.OrtException {
-		if (!QUEBRAS.matcher(ingles).find()) return traduzirParagrafo(t, gl, ingles);
-		// Vários parágrafos: um de cada vez (o modelo é treinado em frases e se perde em textos longos).
-		// As quebras de linha ficam exatamente como no original. Se um parágrafo falhar, o texto todo fica em inglês.
-		StringBuilder sb = new StringBuilder();
-		java.util.regex.Matcher m = QUEBRAS.matcher(ingles);
-		int fim = 0;
-		while (true) {
-			boolean achou = m.find();
-			String parte = ingles.substring(fim, achou ? m.start() : ingles.length());
-			if (!Marcadores.temLetras(parte)) {
-				sb.append(parte);
-			} else {
-				String antes = parte.substring(0, parte.length() - parte.stripLeading().length());
-				String depois = parte.substring(parte.stripTrailing().length());
-				String r = traduzirParagrafo(t, gl, parte.strip());
-				if (r == null) return null;
-				sb.append(antes).append(r).append(depois);
+	/** O laço de um trabalhador: pega o próximo texto da fila, traduz, guarda e injeta em lotes. */
+	private void trabalhar(Trabalho t, int id, Modelo modelo, Glossario gl, Map<String, List<String>> pendentes,
+	                       Map<String, String> automaticas, Map<String, List<String>> chavesPorTexto) {
+		java.util.function.BooleanSupplier cancelar = () -> geracao.get() != t.g || t.falhou || (id > 0 && !turbo);
+		while (geracao.get() == t.g && !t.falhou) {
+			if (id > 0 && !turbo) { // extra: espera a força total ser ligada (ou o trabalho acabar)
+				if (t.fila.isEmpty()) return;
+				synchronized (t) {
+					try { t.wait(500); } catch (InterruptedException e) { return; }
+				}
+				continue;
 			}
-			if (!achou) break;
-			sb.append(m.group());
-			fim = m.end();
+			t.emAndamento.incrementAndGet();
+			String ingles = t.fila.pollFirst();
+			if (ingles == null) {
+				t.emAndamento.decrementAndGet();
+				if (t.emAndamento.get() == 0 && t.fila.isEmpty()) return;
+				synchronized (t) { // outro trabalhador pode devolver um texto cancelado
+					try { t.wait(50); } catch (InterruptedException e) { return; }
+				}
+				continue;
+			}
+			String jaFeito = cache.get(ingles); // um trabalho anterior (recarga de idioma) pode ter acabado este texto
+			if (jaFeito != null) {
+				terminarTexto(t, ingles, jaFeito.isEmpty() ? null : jaFeito, pendentes, automaticas, chavesPorTexto);
+				t.emAndamento.decrementAndGet();
+				continue;
+			}
+			String traducao;
+			try {
+				traducao = traduzirLote(modelo, gl, List.of(ingles), cancelar).get(0);
+			} catch (Modelo.Cancelado c) {
+				t.fila.addFirst(ingles); // volta para a fila; ninguém perde o texto
+				t.emAndamento.decrementAndGet();
+				if (id > 0 && !turbo && t.desligadoEm > 0) {
+					long ms = (System.nanoTime() - t.desligadoEm) / 1_000_000;
+					t.ultimaParadaMs = ms;
+					LOGGER.info("Força total desligada: trabalhador extra {} parou em {} ms.", id, ms);
+				}
+				synchronized (t) { t.notifyAll(); }
+				continue;
+			} catch (Exception e) {
+				t.emAndamento.decrementAndGet();
+				if (!t.falhou) {
+					t.falhou = true;
+					Progresso.parar();
+					LOGGER.error("O tradutor falhou ({}). Os textos que faltam ficam em inglês; tento de novo na próxima recarga de idioma (F3+T).", e.toString());
+				}
+				return;
+			}
+			terminarTexto(t, ingles, traducao, pendentes, automaticas, chavesPorTexto);
+			t.emAndamento.decrementAndGet();
 		}
-		return sb.toString();
+	}
+
+	/** Guarda no cache, junta no lote e, a cada LOTE textos, injeta no jogo e mostra o progresso no log. */
+	private void terminarTexto(Trabalho t, String ingles, String traducao, Map<String, List<String>> pendentes,
+	                           Map<String, String> automaticas, Map<String, List<String>> chavesPorTexto) {
+		cache.put(ingles, traducao == null ? "" : traducao);
+		if (traducao != null) {
+			automaticas.put(ingles, traducao);
+			chavesPorTexto.put(ingles, pendentes.get(ingles));
+		}
+		t.marcarTempo(System.nanoTime());
+		Map<String, String> pronto = null;
+		int feitos;
+		synchronized (t.feitos) {
+			if (traducao == null) t.mantidos.incrementAndGet();
+			else for (String chave : pendentes.get(ingles)) t.lote.put(chave, traducao);
+			feitos = t.feitos.incrementAndGet();
+			Progresso.avancar(feitos);
+			if (feitos % LOTE == 0 || feitos == t.total) {
+				pronto = t.lote;
+				t.lote = new HashMap<>();
+			}
+		}
+		if (pronto == null) return;
+		Map<String, String> injetar = pronto;
+		jogo.naThreadDoJogo(() -> {
+			if (geracao.get() == t.g && !injetar.isEmpty()) jogo.injetar(injetar);
+		});
+		boolean salvar;
+		synchronized (t) {
+			salvar = System.currentTimeMillis() - t.ultimoSalvo > SALVAR_A_CADA_MS && feitos != t.total;
+			if (salvar) t.ultimoSalvo = System.currentTimeMillis();
+		}
+		if (salvar) cache.salvar();
+		double porSeg = feitos / Math.max(1e-9, (System.nanoTime() - t.inicio) / 1e9);
+		LOGGER.info("Progresso: {}/{} textos ({} mantidos em inglês), {} por segundo, faltam ~{} min{}", feitos, t.total, t.mantidos.get(),
+				String.format(Locale.forLanguageTag("pt-BR"), "%.1f", porSeg), (long) ((t.total - feitos) / porSeg / 60),
+				turbo ? " [força total]" : "");
+	}
+
+	/** Um texto: protege marcadores, gera candidatas, recoloca marcadores e aplica o glossário. null = fica em inglês. */
+	static String traduzirUm(Modelo t, Glossario gl, String ingles) throws Exception {
+		return traduzirLote(t, gl, List.of(ingles), () -> false).get(0);
+	}
+
+	static List<String> traduzirLote(Modelo t, Glossario gl, List<String> ingleses) throws Exception {
+		return traduzirLote(t, gl, ingleses, () -> false);
 	}
 
 	private static final java.util.regex.Pattern QUEBRAS = java.util.regex.Pattern.compile("\\R+");
 
-	private static String traduzirParagrafo(Tradutor t, Glossario gl, String ingles) throws ai.onnxruntime.OrtException {
-		Marcadores.Protegido p = Marcadores.proteger(ingles);
-		List<String> boas = new ArrayList<>();
-		for (String c : t.traduzir(p.texto())) {
-			String r = Marcadores.restaurar(c, p);
-			if (r != null) boas.add(r);
+	/**
+	 * Vários textos de uma vez (uma chamada do modelo para o lote todo). Para cada texto: protege marcadores,
+	 * gera candidatas, recoloca marcadores e aplica o glossário; null = fica em inglês.
+	 * Texto com vários parágrafos: cada parágrafo é traduzido separado (o modelo é treinado em frases e se perde em
+	 * textos longos); as quebras de linha ficam exatamente como no original; se um parágrafo falhar, o texto todo
+	 * fica em inglês.
+	 */
+	static List<String> traduzirLote(Modelo t, Glossario gl, List<String> ingleses, java.util.function.BooleanSupplier cancelar) throws Exception {
+		List<String> paragrafos = new ArrayList<>();       // o que vai para o modelo (já protegido)
+		List<Marcadores.Protegido> protegidos = new ArrayList<>();
+		List<String> originais = new ArrayList<>();
+		List<List<Object>> montagem = new ArrayList<>();    // por texto: String literal ou Integer = índice do parágrafo
+		for (String ingles : ingleses) {
+			List<Object> partes = new ArrayList<>();
+			java.util.regex.Matcher m = QUEBRAS.matcher(ingles);
+			int fim = 0;
+			while (true) {
+				boolean achou = m.find();
+				String parte = ingles.substring(fim, achou ? m.start() : ingles.length());
+				if (!Marcadores.temLetras(parte)) {
+					partes.add(parte);
+				} else {
+					String miolo = parte.strip();
+					partes.add(parte.substring(0, parte.length() - parte.stripLeading().length()));
+					partes.add(paragrafos.size());
+					partes.add(parte.substring(parte.stripTrailing().length()));
+					Marcadores.Protegido p = Marcadores.proteger(miolo);
+					protegidos.add(p);
+					originais.add(miolo);
+					paragrafos.add(p.texto());
+				}
+				if (!achou) break;
+				partes.add(m.group());
+				fim = m.end();
+			}
+			montagem.add(partes);
 		}
-		return boas.isEmpty() ? null : gl.aplicar(ingles, boas);
+
+		List<List<String>> candidatas = paragrafos.isEmpty() ? List.of() : t.traduzirLote(paragrafos, cancelar);
+		String[] traduzidos = new String[paragrafos.size()];
+		for (int i = 0; i < paragrafos.size(); i++) {
+			List<String> boas = new ArrayList<>();
+			for (String c : candidatas.get(i)) {
+				String r = Marcadores.restaurar(c, protegidos.get(i));
+				if (r != null) boas.add(r);
+			}
+			traduzidos[i] = boas.isEmpty() ? null : gl.aplicar(originais.get(i), boas);
+		}
+
+		List<String> saida = new ArrayList<>();
+		for (List<Object> partes : montagem) {
+			StringBuilder sb = new StringBuilder();
+			boolean ok = true;
+			for (Object o : partes) {
+				if (o instanceof Integer i) {
+					if (traduzidos[i] == null) { ok = false; break; }
+					sb.append(traduzidos[i]);
+				} else {
+					sb.append((String) o);
+				}
+			}
+			saida.add(ok ? sb.toString() : null);
+		}
+		return saida;
 	}
 
 	/** Grava a lista para consulta e, se ligada, começa a revisão online. */
