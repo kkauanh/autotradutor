@@ -100,7 +100,42 @@ public final class Motor {
 		public int porcento() {
 			return total == 0 ? 100 : (int) (feitos * 100L / total);
 		}
+
+		/** "1.234 / 32.927 textos (3%)" */
+		public String linhaProgresso() {
+			return numero(feitos) + " / " + numero(total) + " textos (" + porcento() + "%)";
+		}
+
+		/** "8,2 textos/s · faltam ~1 h 05 min" */
+		public String linhaVelocidade() {
+			if (preparando) return "preparando o tradutor...";
+			if (textosPorSegundo <= 0) return "medindo a velocidade...";
+			return String.format(BR, "%.1f textos/s", textosPorSegundo) + " · faltam ~" + tempo(segundosRestantes);
+		}
+
+		public String linhaModo() {
+			return turbo ? "FORÇA TOTAL (" + paraleloTurbo + " textos ao mesmo tempo)" : "segundo plano (1 texto por vez)";
+		}
+
+		/** Uma linha só, para o chat. */
+		public String resumo() {
+			if (!traduzindo) return "nada para traduzir agora: tudo já está traduzido ou no cache.";
+			return linhaProgresso() + " · " + linhaVelocidade() + " · " + linhaModo();
+		}
+
+		static String numero(int n) {
+			return String.format(BR, "%,d", n);
+		}
+
+		static String tempo(long seg) {
+			if (seg < 0) return "?";
+			if (seg < 60) return "1 min";
+			long min = (seg + 59) / 60;
+			return min < 60 ? min + " min" : (min / 60) + " h " + String.format("%02d", min % 60) + " min";
+		}
 	}
+
+	private static final Locale BR = Locale.forLanguageTag("pt-BR");
 
 	public Status status() {
 		Trabalho t = atual;

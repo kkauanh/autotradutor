@@ -1,16 +1,25 @@
 package com.autotradutor;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.packs.PackType;
 
 import java.nio.file.Path;
 import java.util.Map;
+
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
 
 /** Entrada da versão Fabric 1.20.1. O motor está em nucleo/; aqui só a cola com o jogo. Só no cliente. */
 public class AutoTradutor implements ClientModInitializer {
@@ -43,8 +52,83 @@ public class AutoTradutor implements ClientModInitializer {
 				if (Minecraft.getInstance().screen == null) Indicador.desenhar(g, canto);
 			});
 			// ...e nos menus (a tradução começa no menu principal).
-			ScreenEvents.AFTER_INIT.register((mc, tela, w, h) ->
-					ScreenEvents.afterRender(tela).register((t, g, x, y, delta) -> Indicador.desenhar(g, canto)));
+			ScreenEvents.AFTER_INIT.register((mc, tela, w, h) -> {
+				if (!(tela instanceof TelaTradutor)) { // a tela própria já mostra o progresso
+					ScreenEvents.afterRender(tela).register((t, g, x, y, delta) -> Indicador.desenhar(g, canto));
+				}
+			});
 		}
+
+		// Botão "AutoTradutor" na tela inicial e no menu de pause (no canto oposto ao do indicador).
+		ScreenEvents.AFTER_INIT.register((mc, tela, w, h) -> {
+			if (!(tela instanceof TitleScreen) && !(tela instanceof PauseScreen)) return;
+			int x = motor.cantoIndicador().endsWith("direito") ? 4 : w - 84;
+			Screens.getButtons(tela).add(Button.builder(Component.literal("AutoTradutor"),
+					b -> mc.setScreen(new TelaTradutor(tela, motor, false))).bounds(x, 4, 80, 20).build());
+		});
+
+		// Comandos do cliente (valem em mundo local e em servidor): /autotradutor turbo | normal | status
+		ClientCommandRegistrationCallback.EVENT.register((d, ctx) -> d.register(literal("autotradutor")
+				.executes(c -> {
+					c.getSource().sendFeedback(Component.literal("[AutoTradutor] " + motor.status().resumo()));
+					return 1;
+				})
+				.then(literal("status").executes(c -> {
+					c.getSource().sendFeedback(Component.literal("[AutoTradutor] " + motor.status().resumo()));
+					return 1;
+				}))
+				.then(literal("turbo").executes(c -> {
+					if (!motor.status().traduzindo()) {
+						c.getSource().sendFeedback(Component.literal("[AutoTradutor] Nada para traduzir agora."));
+						return 0;
+					}
+					// Depois que o chat fechar: a tela de progresso é a "trava" da força total.
+					Minecraft mc = Minecraft.getInstance();
+					mc.tell(() -> mc.setScreen(new TelaTradutor(null, motor, true)));
+					return 1;
+				}))
+				.then(literal("normal").executes(c -> {
+					motor.normal();
+					c.getSource().sendFeedback(Component.literal("[AutoTradutor] Segundo plano. " + motor.status().resumo()));
+					return 1;
+				}))));
+
+		testeAutomaticoDoTurbo(motor);
+	}
+
+	/**
+	 * Só para teste (AUTOTRADUTOR_TESTE_TURBO=segundos): no menu principal, liga a força total pela tela, mede o FPS e,
+	 * depois dos segundos pedidos, simula o Esc e mede quanto o jogo levou para responder. Resultado no log.
+	 */
+	private static void testeAutomaticoDoTurbo(Motor motor) {
+		String v = System.getenv("AUTOTRADUTOR_TESTE_TURBO");
+		if (v == null || v.isBlank()) return;
+		long segundos = Long.parseLong(v.strip());
+		Thread t = new Thread(() -> {
+			try {
+				Minecraft mc = Minecraft.getInstance();
+				while (!(mc.screen instanceof TitleScreen) || !motor.status().traduzindo() || motor.status().preparando()) Thread.sleep(200);
+				Thread.sleep(3000);
+				int[] fpsNormal = new int[5];
+				for (int i = 0; i < 5; i++) { Thread.sleep(1000); fpsNormal[i] = mc.getFps(); }
+				Motor.LOGGER.info("[teste] FPS no segundo plano (menu): {} | {}", java.util.Arrays.toString(fpsNormal), motor.status().resumo());
+				Screen menu = mc.screen;
+				mc.execute(() -> mc.setScreen(new TelaTradutor(menu, motor, true)));
+				int[] fps = new int[(int) segundos];
+				for (int i = 0; i < segundos; i++) { Thread.sleep(1000); fps[i] = mc.getFps(); }
+				Motor.LOGGER.info("[teste] FPS durante a força total: {} | {}", java.util.Arrays.toString(fps), motor.status().resumo());
+				long pedido = System.nanoTime();
+				mc.execute(() -> {
+					Motor.LOGGER.info("[teste] Esc atendido pelo jogo em {} ms", (System.nanoTime() - pedido) / 1_000_000);
+					if (mc.screen instanceof TelaTradutor tela) tela.onClose();
+				});
+				Thread.sleep(3000);
+				Motor.LOGGER.info("[teste] depois do Esc: tela = {}, turbo = {} | {}", mc.screen == null ? "nenhuma" : mc.screen.getClass().getSimpleName(),
+						motor.turboLigado(), motor.status().resumo());
+			} catch (InterruptedException ignored) {
+			}
+		}, "AutoTradutor-teste");
+		t.setDaemon(true);
+		t.start();
 	}
 }

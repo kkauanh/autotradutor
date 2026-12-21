@@ -159,6 +159,17 @@ class MotorTest {
 		f.vezes.values().forEach(v -> assertEquals(1, v.get()));
 	}
 
+	@Test
+	void textosDoStatus() {
+		Motor.Status st = new Motor.Status(true, false, true, 1234, 32927, 8.24, 3900, 4);
+		assertEquals("1.234 / 32.927 textos (3%)", st.linhaProgresso());
+		assertEquals("8,2 textos/s · faltam ~1 h 05 min", st.linhaVelocidade());
+		assertEquals("FORÇA TOTAL (4 textos ao mesmo tempo)", st.linhaModo());
+		assertEquals("1 min", Motor.Status.tempo(30));
+		assertEquals("45 min", Motor.Status.tempo(45 * 60));
+		assertTrue(new Motor.Status(false, false, false, 0, 0, 0, -1, 4).resumo().startsWith("nada para traduzir"));
+	}
+
 	interface Condicao {
 		boolean ok();
 	}
