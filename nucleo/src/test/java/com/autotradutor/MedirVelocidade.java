@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Mede a velocidade real do tradutor com N textos em paralelo (uma sessão do modelo compartilhada)
  * e T threads por texto, e L textos por chamada do modelo (lote).
  * Uso: gradlew :nucleo:medirVelocidade -Pamostra=ARQUIVO.json [-Pgrade=PxT ou PxTxL, separados por vírgula]
+ *      [-Pmodo=normal|rapido] (padrão: rápido se cruzado.onnx e decoder-kv.onnx estiverem na pasta)
  * A amostra é uma lista JSON de textos em inglês. Não faz parte dos testes automáticos.
  */
 public final class MedirVelocidade {
@@ -24,10 +25,11 @@ public final class MedirVelocidade {
 		Path modelo = Path.of(args[1]);
 		String grade = args.length > 2 && !args[2].isBlank() ? args[2]
 				: "1x3,1x6,1x12,2x1,3x1,2x3,4x1,4x2,6x1,6x2,8x1,10x1,11x1,12x1";
+		boolean rapido = args.length > 3 && !args[3].isBlank() ? args[3].equals("rapido") : Tradutor.temRapido(modelo);
 		Glossario gl = new Glossario(Map.of(), Map.of());
 		int cpus = Runtime.getRuntime().availableProcessors();
-		System.out.printf("Amostra: %d textos (média %d caracteres) | CPU: %d threads%n", textos.size(),
-				textos.stream().mapToInt(String::length).sum() / textos.size(), cpus);
+		System.out.printf("Amostra: %d textos (média %d caracteres) | CPU: %d threads | modo %s%n", textos.size(),
+				textos.stream().mapToInt(String::length).sum() / textos.size(), cpus, rapido ? "rápido (KV-cache)" : "normal");
 		System.out.println("paralelo x threads x lote | textos/s | tempo | núcleos em uso | RAM do processo");
 
 		int threadsAbertas = -1;
@@ -37,7 +39,7 @@ public final class MedirVelocidade {
 			int paralelo = Integer.parseInt(gx[0]), threads = Integer.parseInt(gx[1]), lote = gx.length > 2 ? Integer.parseInt(gx[2]) : 1;
 			if (threads != threadsAbertas) {
 				if (tr != null) tr.close();
-				tr = Tradutor.abrir(modelo, "http://nao-baixar/", threads);
+				tr = Tradutor.abrir(modelo, "http://nao-baixar/", threads, rapido);
 				threadsAbertas = threads;
 				for (String t : textos.subList(0, 10)) Motor.traduzirUm(tr, gl, t); // aquecimento
 			}

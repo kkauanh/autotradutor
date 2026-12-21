@@ -75,7 +75,7 @@ public final class Motor {
 		this.jogo = jogo;
 		this.cache = new Cache(pasta.resolve("cache-" + config.idiomaDestino + ".json"));
 		this.revisao = new Revisao(pasta, config, cache, jogo);
-		this.abridor = abridor != null ? abridor : threads -> Tradutor.abrir(pasta.resolve("modelo"), config.modeloUrl, threads);
+		this.abridor = abridor != null ? abridor : threads -> Tradutor.abrir(pasta.resolve("modelo"), config.modeloUrl, threads, config.rapido());
 	}
 
 	/** Para os testes: motor com config pronta e modelo falso. */
@@ -360,8 +360,15 @@ public final class Motor {
 				continue;
 			}
 			t.emAndamento.incrementAndGet();
-			String ingles = t.fila.pollFirst();
-			if (ingles == null) {
+			// Vários textos por chamada quando o modelo ganha com isso (modo rápido: o decoder lê os pesos uma vez
+			// para o lote inteiro). A fila está ordenada do mais curto ao mais longo: vizinhos têm tamanhos parecidos.
+			List<String> textos = new ArrayList<>();
+			for (String ingles; textos.size() < modelo.textosPorChamada() && (ingles = t.fila.pollFirst()) != null; ) {
+				String jaFeito = cache.get(ingles); // um trabalho anterior (recarga de idioma) pode ter acabado este texto
+				if (jaFeito != null) terminarTexto(t, ingles, jaFeito.isEmpty() ? null : jaFeito, pendentes, automaticas, chavesPorTexto);
+				else textos.add(ingles);
+			}
+			if (textos.isEmpty()) {
 				t.emAndamento.decrementAndGet();
 				if (t.emAndamento.get() == 0 && t.fila.isEmpty()) return;
 				synchronized (t) { // outro trabalhador pode devolver um texto cancelado
@@ -369,17 +376,11 @@ public final class Motor {
 				}
 				continue;
 			}
-			String jaFeito = cache.get(ingles); // um trabalho anterior (recarga de idioma) pode ter acabado este texto
-			if (jaFeito != null) {
-				terminarTexto(t, ingles, jaFeito.isEmpty() ? null : jaFeito, pendentes, automaticas, chavesPorTexto);
-				t.emAndamento.decrementAndGet();
-				continue;
-			}
-			String traducao;
+			List<String> traducoes;
 			try {
-				traducao = traduzirLote(modelo, gl, List.of(ingles), cancelar).get(0);
+				traducoes = traduzirLote(modelo, gl, textos, cancelar);
 			} catch (Modelo.Cancelado c) {
-				t.fila.addFirst(ingles); // volta para a fila; ninguém perde o texto
+				for (int i = textos.size() - 1; i >= 0; i--) t.fila.addFirst(textos.get(i)); // voltam para a fila, na mesma ordem
 				t.emAndamento.decrementAndGet();
 				if (id > 0 && !turbo && t.desligadoEm > 0) {
 					long ms = (System.nanoTime() - t.desligadoEm) / 1_000_000;
@@ -397,7 +398,7 @@ public final class Motor {
 				}
 				return;
 			}
-			terminarTexto(t, ingles, traducao, pendentes, automaticas, chavesPorTexto);
+			for (int i = 0; i < textos.size(); i++) terminarTexto(t, textos.get(i), traducoes.get(i), pendentes, automaticas, chavesPorTexto);
 			t.emAndamento.decrementAndGet();
 		}
 	}

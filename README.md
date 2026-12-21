@@ -84,7 +84,8 @@ Arquivo `config/autotradutor/config.json` (criado na primeira vez):
 | Campo | O que faz |
 |---|---|
 | `ativo` | `false` desliga o mod. |
-| `modeloUrl` | Endereço (pasta) de onde baixar `tokenizer.json`, `encoder.onnx` e `decoder.onnx`. Troque para usar outro modelo. |
+| `modeloUrl` | Endereço (pasta) de onde baixar `tokenizer.json`, `encoder.onnx` e `decoder.onnx` (no modo rápido, `cruzado.onnx` e `decoder-kv.onnx` no lugar do `decoder.onnx`). Troque para usar outro modelo. |
+| `modoRapido` | Tradutor com KV-cache (mais rápido, ~1 a cada 8 textos sai com uma palavra diferente, de qualidade igual). `sim`, `nao` ou `auto` (padrão do mod; hoje, desligado). Se os arquivos do modo rápido não puderem ser baixados, usa o modo normal sem erro. |
 | `idiomaDestino` | Usado no nome do arquivo de cache (`cache-pt.json`). |
 | `threads` | Núcleos de CPU para o tradutor. `0` = automático (um quarto dos núcleos, para não pesar no jogo). |
 | `indicador` | `true` (padrão) mostra o progresso da tradução num canto da tela; `false` esconde. |
@@ -195,15 +196,17 @@ Tudo fica em `config/autotradutor/`:
 1. Crie uma conta em https://huggingface.co/join.
 2. Gere os arquivos (precisa de Python):
    ```
-   pip install torch transformers sentencepiece huggingface_hub onnxruntime onnx
+   pip install torch "transformers<5" sentencepiece huggingface_hub onnxruntime onnx
    python ferramentas/exportar_modelo.py modelo-hf
+   python ferramentas/exportar_modelo_kv.py modelo-hf
    ```
-   Isso cria `encoder.onnx`, `decoder.onnx` (int8) e `tokenizer.json`. Copie também
-   `ferramentas/README-modelo-hf.md` como `README.md` (contém os créditos exigidos
-   pela licença).
+   Isso cria `encoder.onnx`, `decoder.onnx`, `cruzado.onnx`, `decoder-kv.onnx`
+   (int8) e `tokenizer.json`. Copie também `ferramentas/README-modelo-hf.md` como
+   `README.md` (contém os créditos exigidos pela licença). Os dois últimos `.onnx`
+   são o modo rápido (KV-cache); sem eles o mod funciona no modo normal, mais lento.
 3. No Hugging Face: sua foto → **New Model** → nome `autotradutor-opus-mt-en-pt`,
    licença **cc-by-4.0**, **Public** → **Create model**.
-4. **Files and versions → Add file → Upload files**, arraste os 4 arquivos e
+4. **Files and versions → Add file → Upload files**, arraste os 6 arquivos e
    clique em **Commit changes to main**.
 5. No `config.json`, troque `modeloUrl` para
    `https://huggingface.co/SEU_USUARIO/autotradutor-opus-mt-en-pt/resolve/main/`

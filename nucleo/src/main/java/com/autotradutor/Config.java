@@ -28,6 +28,13 @@ final class Config {
 	int threads = 0;
 	/** Força total: quantos textos ao mesmo tempo. 0 = automático (núcleos / threads, entre 2 e 8). */
 	int turboParalelo = 0;
+	/**
+	 * Modo rápido do tradutor (KV-cache, cruzado.onnx + decoder-kv.onnx): "sim", "nao" ou "auto" (o padrão do mod,
+	 * RAPIDO_POR_PADRAO). "auto" deixa uma versão nova do mod mudar o padrão sem mexer no arquivo de quem já tem.
+	 */
+	String modoRapido = "auto";
+	/** O que "auto" significa nesta versão. Desligado até o usuário aprovar a prova de paridade (87,65% iguais). */
+	static final boolean RAPIDO_POR_PADRAO = false;
 	boolean indicador = true;
 	String cantoIndicador = "superior_esquerdo";
 	boolean revisaoOnline = false;
@@ -71,7 +78,12 @@ final class Config {
 		if (turboParalelo < 0) turboParalelo = 0;
 		if (cantoIndicador == null || !cantoIndicador.matches("(superior|inferior)_(esquerdo|direito)")) cantoIndicador = p.cantoIndicador;
 		if (emailMyMemory == null) emailMyMemory = "";
+		if (modoRapido == null || !modoRapido.matches("auto|sim|nao")) modoRapido = p.modoRapido;
 		return this;
+	}
+
+	boolean rapido() {
+		return modoRapido.equals("auto") ? RAPIDO_POR_PADRAO : modoRapido.equals("sim");
 	}
 
 	int threadsEfetivas() {

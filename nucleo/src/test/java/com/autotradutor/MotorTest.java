@@ -25,6 +25,14 @@ class MotorTest {
 		final Map<String, AtomicInteger> vezes = new ConcurrentHashMap<>();
 		final AtomicInteger aoMesmoTempo = new AtomicInteger(), maxAoMesmoTempo = new AtomicInteger();
 		final Set<String> cancelados = ConcurrentHashMap.newKeySet();
+		/** Textos por chamada que o motor deve mandar (o Tradutor no modo rápido manda vários). */
+		int porChamada = 1;
+		final AtomicInteger maxPorChamada = new AtomicInteger();
+
+		@Override
+		public int textosPorChamada() {
+			return porChamada;
+		}
 
 		Falso(int passos, int msPorPasso) {
 			this.passos = passos;
@@ -34,6 +42,7 @@ class MotorTest {
 		@Override
 		public List<List<String>> traduzirLote(List<String> textos, java.util.function.BooleanSupplier cancelar) throws Exception {
 			maxAoMesmoTempo.accumulateAndGet(aoMesmoTempo.incrementAndGet(), Math::max);
+			maxPorChamada.accumulateAndGet(textos.size(), Math::max);
 			try {
 				for (int i = 0; i < passos; i++) {
 					if (cancelar.getAsBoolean()) {
@@ -134,6 +143,27 @@ class MotorTest {
 		assertEquals(30, jogo.injetado.size());
 		f.vezes.values().forEach(v -> assertEquals(1, v.get())); // os cancelados foram refeitos uma vez só
 		assertEquals(30, f.vezes.size());
+	}
+
+	@Test
+	void variosTextosPorChamadaSemPerderNemRepetir() throws Exception {
+		Falso f = new Falso(20, 5);
+		f.porChamada = 5;
+		JogoFalso jogo = new JogoFalso();
+		Motor m = Motor.paraTeste(dir, config(3), jogo, th -> f);
+		m.processar(textos(63), Map.of(), Map.of(), Map.of()); // 63 não é múltiplo de 5: sobra um lote menor
+		esperar(() -> m.status().traduzindo() && !m.status().preparando());
+		m.ligarTurbo();
+		esperar(() -> f.aoMesmoTempo.get() == 3);
+		m.normal(); // cancela os extras no meio: os lotes deles voltam para a fila
+		esperar(() -> !f.cancelados.isEmpty());
+		m.ligarTurbo();
+		m.esperarTerminar(30_000);
+		assertEquals(63, jogo.injetado.size());
+		assertEquals("PT: Texto numero 62", jogo.injetado.get("mod.chave62"));
+		assertEquals(5, f.maxPorChamada.get());
+		assertEquals(63, f.vezes.size());
+		f.vezes.values().forEach(v -> assertEquals(1, v.get()));
 	}
 
 	@Test

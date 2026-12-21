@@ -178,6 +178,61 @@ class TradutorTest {
 		assertTrue(iguais >= frases.size() - 1, iguais + " de " + frases.size());
 	}
 
+	// ---------- Modo rápido (KV-cache) ----------
+
+	static Path pastaModelo() {
+		return Path.of(System.getProperty("autotradutor.modelo", "../fabric-1.20.1/run-jar/config/autotradutor/modelo"));
+	}
+
+	/** Com cruzado.onnx e decoder-kv.onnx na pasta, abre no modo rápido. */
+	@Test
+	void abreNoModoRapidoQuandoTemOsArquivos() {
+		assumeTrue(tradutor != null && Tradutor.temRapido(pastaModelo()), "modelo rápido não está no disco");
+		assertTrue(tradutor.rapido());
+		assertEquals(Tradutor.TEXTOS_POR_CHAMADA_RAPIDO, tradutor.textosPorChamada());
+	}
+
+	/** Sem os arquivos novos e sem conseguir baixar (jar novo + Hugging Face antigo, ou sem internet): modo normal, sem erro. */
+	@Test
+	void semArquivosRapidosUsaOModoNormal(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+		Path p = pastaModelo();
+		assumeTrue(Files.isRegularFile(p.resolve(Tradutor.DECODER_NORMAL)), "modelo normal não está no disco");
+		for (String a : List.of("tokenizer.json", "encoder.onnx", Tradutor.DECODER_NORMAL)) {
+			Files.createSymbolicLink(dir.resolve(a), p.toAbsolutePath().resolve(a));
+		}
+		try (Tradutor t = Tradutor.abrir(dir, "http://nao-baixar.invalid/", 2)) {
+			assertFalse(t.rapido());
+			assertEquals(1, t.textosPorChamada());
+			assertFalse(Motor.traduzirUm(t, GLOSSARIO, "Open the door").isBlank());
+		}
+		assertFalse(Files.exists(dir.resolve("decoder-kv.onnx")) || Files.exists(dir.resolve("decoder-kv.onnx.part")));
+	}
+
+	/**
+	 * Rápido x normal nas frases dos testes. Não exige 100%: o int8 calcula a escala de cada multiplicação pelo
+	 * tamanho da entrada, que muda com o cache (a prova completa, com a lista, é gradlew :nucleo:paridadeKV).
+	 * Serve para pegar defeito na busca com cache: um erro de reordenação do cache derruba quase tudo.
+	 */
+	@Test
+	void rapidoConcordaComNormal() throws Exception {
+		assumeTrue(tradutor != null && tradutor.rapido(), "modelo rápido não está no disco");
+		List<String> frases = List.of("Hello %s", "Speed: %s", "§aEnabled", "Press %s to open the menu", "Range: %s blocks",
+				"Consumes %s mB of water per tick", "Line one\nLine two", "Open the door", "Upgrade %s to level %s",
+				"The quick brown fox jumps over the lazy dog.", "Fuel: %s%%", "Copper Door", "§6Legendary",
+				"Right-click a block while sneaking to link the two machines together.",
+				"This item can be placed in the offhand to light up the area around the player.");
+		int iguais = 0;
+		try (Tradutor normal = Tradutor.abrir(pastaModelo(), "http://nao-baixar/", 4, false)) {
+			for (String f : frases) {
+				String a = Motor.traduzirUm(normal, GLOSSARIO, f), b = Motor.traduzirUm(tradutor, GLOSSARIO, f);
+				if (java.util.Objects.equals(a, b)) iguais++;
+				else System.out.println("DIFERENTE: " + f + " | normal: " + a + " | rápido: " + b);
+			}
+		}
+		System.out.println("rápido igual ao normal: " + iguais + " de " + frases.size());
+		assertTrue(iguais >= frases.size() - 3, iguais + " de " + frases.size());
+	}
+
 	@Test
 	void glossarioCorrigeTermoDoJogo() throws Exception {
 		assumeTrue(tradutor != null, "modelo não está no disco");

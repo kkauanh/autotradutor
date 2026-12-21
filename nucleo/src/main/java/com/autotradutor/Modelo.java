@@ -11,6 +11,11 @@ interface Modelo extends AutoCloseable {
 	 */
 	List<List<String>> traduzirLote(List<String> textos, BooleanSupplier cancelar) throws Exception;
 
+	/** Quantos textos o motor deve mandar por chamada (1 = um por vez). */
+	default int textosPorChamada() {
+		return 1;
+	}
+
 	@Override
 	void close();
 

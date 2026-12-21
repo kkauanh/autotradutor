@@ -30,11 +30,22 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 // Medição de velocidade do tradutor (fora dos testes automáticos):
-//   gradlew :nucleo:medirVelocidade -Pamostra=textos.json [-Pmodelo=PASTA] [-Pgrade=1x3,4x1,...]
+//   gradlew :nucleo:medirVelocidade -Pamostra=textos.json [-Pmodelo=PASTA] [-Pgrade=1x3,4x1,...] [-Pmodo=normal|rapido]
 tasks.register("medirVelocidade", JavaExec) {
 	classpath = sourceSets.test.runtimeClasspath
 	mainClass = "com.autotradutor.MedirVelocidade"
 	args = [project.findProperty("amostra") ?: "", project.findProperty("modelo") ?: "../fabric-1.20.1/run-jar/config/autotradutor/modelo",
-	        project.findProperty("grade") ?: ""]
+	        project.findProperty("grade") ?: "", project.findProperty("modo") ?: ""]
+	jvmArgs "--enable-native-access=ALL-UNNAMED"
+}
+
+// Prova de paridade do modo rápido (KV-cache) contra o modo normal, texto a texto:
+//   gradlew :nucleo:paridadeKV -Pamostra=textos.json [-Pmodelo=PASTA] [-Psaida=diferencas.json] [-Pthreads=3]
+tasks.register("paridadeKV", JavaExec) {
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = "com.autotradutor.ParidadeKV"
+	args = [project.findProperty("amostra") ?: "", project.findProperty("modelo") ?: "../fabric-1.20.1/run-jar/config/autotradutor/modelo",
+	        project.findProperty("saida") ?: "build/paridade-kv.json", project.findProperty("threads") ?: "3",
+	        project.findProperty("referencia") ?: ""]
 	jvmArgs "--enable-native-access=ALL-UNNAMED"
 }
