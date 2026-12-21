@@ -200,6 +200,77 @@ class MotorTest {
 		assertTrue(new Motor.Status(false, false, false, 0, 0, 0, -1, 4).resumo().startsWith("nada para traduzir"));
 	}
 
+	// ---- Missões do FTB Quests (textos sem chave) ----
+
+	static final List<String> MISSOES = List.of("Kill the Wither", "&7Go to the &cNether&r", "{@pagebreak}",
+			"[\"\", {\"text\":\"Click here\"}]", "Block of Diamond", "Find the Ancient Library");
+
+	@Test
+	void missoesPassamPeloMesmoCaminhoSemIrParaOIdioma() throws Exception {
+		Falso f = new Falso(1, 1);
+		JogoFalso jogo = new JogoFalso();
+		Motor m = Motor.paraTeste(dir, config(4), jogo, th -> f);
+		AtomicInteger avisos = new AtomicInteger();
+		m.aoTraduzirMissoes(avisos::incrementAndGet);
+		java.nio.file.Files.writeString(dir.resolve("overrides.json"), "{\"Find the Ancient Library\": \"Encontre a Biblioteca Antiga\"}");
+		m.processar(textos(10), Map.of(), Map.of("block.minecraft.diamond_block", "Block of Diamond"),
+				Map.of("block.minecraft.diamond_block", "Bloco de Diamante"));
+		m.esperarTerminar(10_000);
+		m.missoes(MISSOES);
+		m.esperarTerminar(10_000);
+		assertEquals("PT: Kill the Wither", m.traducaoMissao("Kill the Wither"));
+		assertEquals("PT: &7Go to the &cNether&r", m.traducaoMissao("&7Go to the &cNether&r")); // marcadores de volta
+		assertEquals("Bloco de Diamante", m.traducaoMissao("Block of Diamond"));            // tradução oficial
+		assertEquals("Encontre a Biblioteca Antiga", m.traducaoMissao("Find the Ancient Library")); // overrides.json
+		assertNull(m.traducaoMissao("{@pagebreak}"));                                      // só marcador
+		assertNull(m.traducaoMissao("[\"\", {\"text\":\"Click here\"}]"));                  // JSON: fica em inglês
+		assertEquals(2, f.vezes.size() - 10, "só as 2 missões novas foram ao modelo");
+		assertTrue(avisos.get() >= 1);
+		assertTrue(jogo.injetado.keySet().stream().noneMatch(k -> k.startsWith(Motor.PREFIXO_MISSAO)), "missão vazou para o idioma");
+		assertEquals(10, jogo.injetado.size());
+		// Segunda vez com as mesmas missões (entrar no mundo de novo): nada é refeito.
+		m.missoes(MISSOES);
+		m.esperarTerminar(10_000);
+		f.vezes.values().forEach(v -> assertEquals(1, v.get()));
+	}
+
+	@Test
+	void missoesAntesDoPtBrEsperamEVoltamAoInglesForaDele() throws Exception {
+		Falso f = new Falso(1, 1);
+		Motor m = Motor.paraTeste(dir, config(4), new JogoFalso(), th -> f);
+		m.missoes(List.of("Kill the Wither"));            // chegou antes da carga de idioma
+		Thread.sleep(100);
+		assertTrue(f.vezes.isEmpty());
+		assertNull(m.traducaoMissao("Kill the Wither"));
+		m.processar(textos(3), Map.of(), Map.of(), Map.of());
+		m.esperarTerminar(10_000);
+		assertEquals("PT: Kill the Wither", m.traducaoMissao("Kill the Wither"));
+		AtomicInteger avisos = new AtomicInteger();
+		m.aoTraduzirMissoes(avisos::incrementAndGet);
+		m.parar();                                         // trocou o idioma para outro
+		assertNull(m.traducaoMissao("Kill the Wither"));
+		assertEquals(1, avisos.get(), "o livro precisa redesenhar em inglês");
+	}
+
+	@Test
+	void missoesNoMeioDaTraducaoDosModsNaoPerdemNemRepetem() throws Exception {
+		Falso f = new Falso(10, 3);
+		JogoFalso jogo = new JogoFalso();
+		Motor m = Motor.paraTeste(dir, config(4), jogo, th -> f);
+		m.processar(textos(80), Map.of(), Map.of(), Map.of());
+		esperar(() -> m.status().traduzindo() && !m.status().preparando());
+		m.ligarTurbo();
+		Thread.sleep(100);
+		List<String> ms = new ArrayList<>();
+		for (int i = 0; i < 20; i++) ms.add("&eQuest number " + i);
+		m.missoes(ms);                                     // entrou no mundo no meio da tradução dos mods
+		m.esperarTerminar(30_000);
+		assertEquals(80, jogo.injetado.size());
+		for (String t : ms) assertEquals("PT: " + t, m.traducaoMissao(t));
+		assertEquals(100, f.vezes.size());
+		f.vezes.values().forEach(v -> assertEquals(1, v.get()));
+	}
+
 	interface Condicao {
 		boolean ok();
 	}

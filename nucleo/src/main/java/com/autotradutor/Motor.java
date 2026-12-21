@@ -8,11 +8,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -40,10 +43,20 @@ public final class Motor {
 		void naThreadDoJogo(Runnable r);
 	}
 
+	/**
+	 * Chave sintética dos textos das missões do FTB Quests, que não têm chave de idioma: "[missão] " + texto em inglês.
+	 * Elas passam pelo mesmo caminho das chaves dos mods (overrides.json pelo texto, tradução oficial, cache, modelo,
+	 * força total, progresso); na hora de injetar, vão para a tabela das missões em vez do idioma do jogo.
+	 */
+	static final String PREFIXO_MISSAO = "[missão] ";
+
 	private final Path pasta;
 	private final Config config;
 	private final Cache cache;
+	/** O jogo de verdade. */
 	private final Jogo jogo;
+	/** O que o motor usa para injetar: separa as missões (tabela própria) do resto (idioma do jogo). */
+	private final Jogo injetor;
 	private final Revisao revisao;
 	/** Cada processar() ganha um número; o trabalho em segundo plano de um número antigo para sozinho. */
 	private final AtomicInteger geracao = new AtomicInteger();
@@ -69,12 +82,34 @@ public final class Motor {
 	/** O trabalho em andamento (null = nada a traduzir agora). */
 	private volatile Trabalho atual;
 
+	/** Textos das missões que o jogo recebeu (já sem as linhas que não se traduzem). */
+	private volatile Set<String> missoes = Set.of();
+	/** Texto em inglês da missão -> tradução pronta. Lido pelo Mixin a cada vez que o FTB monta um título. */
+	private final Map<String, String> traducoesMissoes = new ConcurrentHashMap<>();
+	/** Avisado na thread do jogo quando chegam traduções de missões (para o FTB redesenhar o livro). */
+	private volatile Runnable aoTraduzirMissoes = () -> {};
+	/** O idioma é pt_br (processar foi chamado e parar não): fora disso as missões ficam em inglês. */
+	private volatile boolean ativo;
+	/** A última carga de idioma, para replanejar quando chegam missões novas. Só na thread do jogo. */
+	private Map<String, String> ultimoEn, ultimoPt, ultimoVanillaEn, ultimoVanillaPt;
+
 	private Motor(Path pasta, Config config, Jogo jogo, AbridorDeModelo abridor) {
 		this.pasta = pasta;
 		this.config = config;
 		this.jogo = jogo;
+		this.injetor = new Jogo() {
+			@Override
+			public void injetar(Map<String, String> traduzidas) {
+				injetarSeparando(traduzidas);
+			}
+
+			@Override
+			public void naThreadDoJogo(Runnable r) {
+				jogo.naThreadDoJogo(r);
+			}
+		};
 		this.cache = new Cache(pasta.resolve("cache-" + config.idiomaDestino + ".json"));
-		this.revisao = new Revisao(pasta, config, cache, jogo);
+		this.revisao = new Revisao(pasta, config, cache, injetor);
 		this.abridor = abridor != null ? abridor : threads -> Tradutor.abrir(pasta.resolve("modelo"), config.modeloUrl, threads, config.rapido());
 	}
 
@@ -217,6 +252,54 @@ public final class Motor {
 		turbo = false;
 		revisao.parar();
 		Progresso.parar();
+		ativo = false;
+		if (!traducoesMissoes.isEmpty()) {
+			traducoesMissoes.clear(); // as missões voltam ao inglês
+			aoTraduzirMissoes.run();
+		}
+	}
+
+	/**
+	 * Textos das missões do FTB Quests (títulos, subtítulos, linhas de descrição) que o jogo acabou de receber, do
+	 * arquivo local (mundo solo, anfitrião do LAN) ou do servidor (quem entra no LAN). Chamado na thread do jogo.
+	 * Linhas em JSON e linhas só de marcadores ficam de fora. Se for o mesmo conjunto de antes, não faz nada; se
+	 * mudou, replaneja a última carga de idioma junto com as missões (o que já está no cache não é traduzido de novo).
+	 */
+	public void missoes(Collection<String> textos) {
+		Set<String> novos = new HashSet<>();
+		for (String t : textos) if (Missoes.traduzivel(t)) novos.add(t);
+		if (novos.equals(missoes)) return;
+		missoes = Set.copyOf(novos);
+		LOGGER.info("Missões do FTB Quests: {} textos para traduzir.", novos.size());
+		if (ativo && ultimoEn != null) processar(ultimoEn, ultimoPt, ultimoVanillaEn, ultimoVanillaPt);
+	}
+
+	/** Tradução pronta de um texto de missão, ou null (fica em inglês). Só uma consulta: pode ser chamado sempre. */
+	public String traducaoMissao(String ingles) {
+		return ativo && ingles != null ? traducoesMissoes.get(ingles) : null;
+	}
+
+	/** Quem chamar (na thread do jogo) quando chegarem traduções de missões. */
+	public void aoTraduzirMissoes(Runnable r) {
+		aoTraduzirMissoes = r == null ? () -> {} : r;
+	}
+
+	/** Chaves das missões vão para a tabela das missões; o resto, para o idioma do jogo. Na thread do jogo. */
+	private void injetarSeparando(Map<String, String> traduzidas) {
+		Map<String, String> idioma = null;
+		boolean temMissao = false;
+		for (Map.Entry<String, String> e : traduzidas.entrySet()) {
+			if (!e.getKey().startsWith(PREFIXO_MISSAO)) continue;
+			if (idioma == null) {
+				idioma = new HashMap<>(traduzidas);
+			}
+			idioma.remove(e.getKey());
+			if (ativo) traducoesMissoes.put(e.getKey().substring(PREFIXO_MISSAO.length()), e.getValue());
+			temMissao = true;
+		}
+		if (idioma == null) idioma = traduzidas;
+		if (!idioma.isEmpty()) jogo.injetar(idioma);
+		if (temMissao && ativo) aoTraduzirMissoes.run();
 	}
 
 	/**
@@ -227,9 +310,20 @@ public final class Motor {
 	 * @param vanillaEn en_us só do Minecraft (referência para a tradução oficial e o glossário)
 	 * @param vanillaPt pt_br só do Minecraft
 	 */
-	public void processar(Map<String, String> en, Map<String, String> pt, Map<String, String> vanillaEn, Map<String, String> vanillaPt) {
+	public void processar(Map<String, String> enDoJogo, Map<String, String> pt, Map<String, String> vanillaEn, Map<String, String> vanillaPt) {
 		int g = geracao.incrementAndGet();
 		revisao.parar();
+		ultimoEn = enDoJogo;
+		ultimoPt = pt;
+		ultimoVanillaEn = vanillaEn;
+		ultimoVanillaPt = vanillaPt;
+		ativo = true;
+		Set<String> ms = missoes;
+		Map<String, String> en = enDoJogo;
+		if (!ms.isEmpty()) { // as missões entram como chaves sintéticas, pelo mesmo caminho
+			en = new HashMap<>(enDoJogo);
+			for (String t : ms) en.put(PREFIXO_MISSAO + t, t);
+		}
 		int h = vanillaEn.hashCode() * 31 + vanillaPt.hashCode();
 		if (vanilla == null || h != hashReferencia) {
 			vanilla = new Vanilla(vanillaEn, vanillaPt);
@@ -245,9 +339,10 @@ public final class Motor {
 			String oficial = v.traduzir(ingles);
 			return oficial != null ? oficial : gl.compor(ingles);
 		}, cache::get);
-		LOGGER.info("Idiomas: {} chaves en_us | {} do overrides.json | {} da tradução oficial do Minecraft/moldes ({} textos de referência) | {} do cache | {} textos novos a traduzir",
-				en.size(), plano.porOverride(), plano.porVanilla(), v.tamanho(), plano.porCache(), plano.pendentes().size());
-		if (!plano.traduzidas().isEmpty()) jogo.injetar(plano.traduzidas());
+		LOGGER.info("Idiomas: {} chaves en_us{} | {} do overrides.json | {} da tradução oficial do Minecraft/moldes ({} textos de referência) | {} do cache | {} textos novos a traduzir",
+				enDoJogo.size(), ms.isEmpty() ? "" : " + " + ms.size() + " textos de missões", plano.porOverride(), plano.porVanilla(),
+				v.tamanho(), plano.porCache(), plano.pendentes().size());
+		if (!plano.traduzidas().isEmpty()) injetor.injetar(plano.traduzidas());
 
 		// Para traducoes-automaticas.json e para a revisão: o que veio do modelo, com as chaves de cada texto.
 		Map<String, String> automaticas = new ConcurrentHashMap<>(plano.doModelo());
@@ -427,7 +522,7 @@ public final class Motor {
 		if (pronto == null) return;
 		Map<String, String> injetar = pronto;
 		jogo.naThreadDoJogo(() -> {
-			if (geracao.get() == t.g && !injetar.isEmpty()) jogo.injetar(injetar);
+			if (geracao.get() == t.g && !injetar.isEmpty()) injetor.injetar(injetar);
 		});
 		boolean salvar;
 		synchronized (t) {
