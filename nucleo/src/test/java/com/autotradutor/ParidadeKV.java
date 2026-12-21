@@ -9,8 +9,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Prova de paridade do modo rápido (KV-cache): traduz a mesma amostra nos dois modos, um texto por vez,
- * pelo mesmo caminho do jogo (marcadores, parágrafos), e lista os textos em que o resultado mudou.
+ * Prova de paridade do modo rápido (KV-cache): traduz a mesma amostra nos dois modos como o jogo traduz
+ * (marcadores, parágrafos; normal um por vez, rápido em lotes, na ordem do mais curto ao mais longo),
+ * e lista os textos em que o resultado mudou.
  * Com -Preferencia=PASTA (o modelo original sem compressão, fp32, no formato antigo), diz também quantos textos
  * de cada modo saem iguais ao original: a medida de qual dos dois int8 está mais perto da qualidade cheia.
  * Uso: gradlew :nucleo:paridadeKV -Pamostra=textos.json [-Pmodelo=PASTA] [-Psaida=diferencas.json] [-Pthreads=3]
@@ -67,12 +68,13 @@ public final class ParidadeKV {
 		try (tr) {
 			List<String> r = new ArrayList<>();
 			long t0 = System.nanoTime();
-			for (int i = 0; i < textos.size(); i++) {
-				r.add(Motor.traduzirUm(tr, gl, textos.get(i)));
-				if ((i + 1) % 250 == 0) System.out.printf("  %s: %d/%d%n", nome, i + 1, textos.size());
+			int lote = tr.textosPorChamada(); // como o jogo: o modo rápido traduz vários de uma vez
+			for (int i = 0; i < textos.size(); i += lote) {
+				r.addAll(Motor.traduzirLote(tr, gl, textos.subList(i, Math.min(textos.size(), i + lote))));
+				if ((i / lote + 1) * lote % 250 < lote) System.out.printf("  %s: %d/%d%n", nome, Math.min(textos.size(), i + lote), textos.size());
 			}
 			double seg = (System.nanoTime() - t0) / 1e9;
-			System.out.printf("Modo %s: %d textos em %.1f s (%.1f textos/s, um por vez)%n", nome, textos.size(), seg, textos.size() / seg);
+			System.out.printf("Modo %s: %d textos em %.1f s (%.1f textos/s, %d por chamada)%n", nome, textos.size(), seg, textos.size() / seg, lote);
 			return r;
 		}
 	}

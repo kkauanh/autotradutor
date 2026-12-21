@@ -8,6 +8,9 @@ Exporta as duas peças do decoder COM cache (KV-cache) do opus-mt-tc-big-en-pt, 
 - decoder-kv.onnx: roda a cada palavra. Recebe só a última palavra de cada beam + o cache e devolve
   as log-probabilidades da próxima palavra + o cache de autoatenção atualizado.
   No primeiro passo o cache de autoatenção tem tamanho 0 (um arquivo só, sem pesos duplicados).
+  A reordenação dos beams é feita DENTRO do modelo (entradas `ordem` e `texto`), para o cache nunca
+  passar pela memória do Java: `ordem[i]` = linha do passo anterior de onde vem o beam i;
+  `texto[i]` = de qual texto do lote ele é (escolhe a linha de cruzado_* e da máscara).
 
 O encoder.onnx e o tokenizer.json continuam os mesmos (exportar_modelo.py).
 Depois de exportar em fp32, confere passo a passo contra o decoder sem cache (mesma conta) e quantiza
@@ -54,11 +57,13 @@ def atencao(q, k, v, mascara, escala):
 
 class DecoderKV(torch.nn.Module):
     """Um passo: última palavra de cada beam + caches -> log-probabilidades + cache de autoatenção novo.
-    Entradas: input_ids [b,1], encoder_attention_mask [b,s], cruzado (k,v por camada) [b,H,s,D],
-    passado (k,v por camada) [b,H,t,D] (t pode ser 0). A posição da palavra nova é t."""
+    Entradas: input_ids [b,1], ordem [b], texto [b], encoder_attention_mask [g,s], cruzado (k,v por camada)
+    [g,H,s,D] (um por texto), passado (k,v por camada) [b0,H,t,D] (t pode ser 0). A posição da palavra nova é t."""
     def __init__(s): super().__init__(); s.d = dec; s.m = model
-    def forward(s, input_ids, encoder_attention_mask, *caches):
-        cruz, passado = caches[:2 * L], caches[2 * L:]
+    def forward(s, input_ids, ordem, texto, encoder_attention_mask, *caches):
+        cruz = [torch.index_select(c, 0, texto) for c in caches[:2 * L]]
+        passado = [torch.index_select(p, 0, ordem) for p in caches[2 * L:]]
+        encoder_attention_mask = torch.index_select(encoder_attention_mask, 0, texto)
         t = passado[0].shape[2]
         h = s.d.embed_tokens(input_ids) * s.d.embed_scale
         # Tabela senoidal fixa, posição t. torch.arange mantém t variável no ONNX (weight[t] viraria constante).
@@ -108,11 +113,12 @@ torch.onnx.export(Cruzado().eval(), (hs,), f'{out}/cruzado-fp32.onnx', input_nam
                   dynamic_axes={'encoder_hidden_states': {0: 'b', 1: 's'}, **{n: {0: 'b', 2: 's'} for n in nomes_cruz}},
                   opset_version=17, dynamo=False)
 passado = [torch.zeros(2, H, 3, D) + 0.01 * j for j in range(2 * L)]
-torch.onnx.export(DecoderKV().eval(), (torch.tensor([[54775], [100]]), mask, *cz, *passado), f'{out}/decoder-kv-fp32.onnx',
-                  input_names=['input_ids', 'encoder_attention_mask', *nomes_cruz, *nomes_pass],
+o3, t3 = torch.tensor([1, 0, 0]), torch.tensor([0, 1, 1])
+torch.onnx.export(DecoderKV().eval(), (torch.tensor([[54775], [100], [7]]), o3, t3, mask, *cz, *passado), f'{out}/decoder-kv-fp32.onnx',
+                  input_names=['input_ids', 'ordem', 'texto', 'encoder_attention_mask', *nomes_cruz, *nomes_pass],
                   output_names=['logprobs', *nomes_novo],
-                  dynamic_axes={'input_ids': {0: 'b'}, 'encoder_attention_mask': {0: 'b', 1: 's'},
-                                **{n: {0: 'b', 2: 's'} for n in nomes_cruz}, **{n: {0: 'b', 2: 't'} for n in nomes_pass},
+                  dynamic_axes={'input_ids': {0: 'b'}, 'ordem': {0: 'b'}, 'texto': {0: 'b'}, 'encoder_attention_mask': {0: 'g', 1: 's'},
+                                **{n: {0: 'g', 2: 's'} for n in nomes_cruz}, **{n: {0: 'b0', 2: 't'} for n in nomes_pass},
                                 'logprobs': {0: 'b'}, **{n: {0: 'b', 2: 't1'} for n in nomes_novo}},
                   opset_version=17, dynamo=False)
 model.eval()  # o exportador devolve os módulos ao modo treino (dropout ligado): volta para avaliação
@@ -134,15 +140,21 @@ for caso in range(8):
     if b > 1: mask[-1, s // 2:] = 0  # um texto com padding, como no lote
     hs = model.model.encoder(input_ids=ids, attention_mask=mask).last_hidden_state
     cr = s_cz.run(None, {'encoder_hidden_states': hs.numpy()})
+    # Como no beam search: a cada passo as linhas trocam de lugar e se repetem (ordem), e cada uma
+    # continua ligada ao seu texto (texto). A referência recebe as sequências já reordenadas.
     seq = torch.full((b, 1), cfg.pad_token_id)
+    txt = torch.arange(b)
     past = [np.zeros((b, H, 0, D), np.float32) for _ in range(2 * L)]
+    ordem = torch.arange(b)
     for passo in range(12):
-        feed = {'input_ids': seq[:, -1:].numpy(), 'encoder_attention_mask': mask.numpy(),
-                **dict(zip(nomes_cruz, cr)), **dict(zip(nomes_pass, past))}
+        feed = {'input_ids': seq[:, -1:].numpy(), 'ordem': ordem.numpy(), 'texto': txt.numpy(),
+                'encoder_attention_mask': mask.numpy(), **dict(zip(nomes_cruz, cr)), **dict(zip(nomes_pass, past))}
         lp, *past = s_kv.run(None, feed)
-        lr = ref(seq, hs, mask).numpy()
+        lr = ref(seq, hs[txt], mask[txt]).numpy()
         pior = max(pior, float(np.abs(lp - lr).max()))
         seq = torch.cat([seq, torch.from_numpy(lr.argmax(-1))[:, None]], 1)
+        ordem = torch.randint(0, len(seq), (len(seq) + (passo % 2),), generator=gen)  # às vezes uma linha a mais
+        seq, txt = seq[ordem], txt[ordem]
 print(f'fp32: maior diferença de log-prob com cache x sem cache = {pior:.2e}')
 assert pior < 1e-3, 'conta com cache não bate com a conta sem cache'
 

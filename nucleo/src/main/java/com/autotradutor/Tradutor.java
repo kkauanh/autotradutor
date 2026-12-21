@@ -1,6 +1,7 @@
 package com.autotradutor;
 
 import ai.onnxruntime.OnnxTensor;
+import ai.onnxruntime.OnnxTensorLike;
 import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtException;
 import ai.onnxruntime.OrtSession;
@@ -47,8 +48,8 @@ final class Tradutor implements Modelo {
 	/** Modo normal (o original): reserva quando o modo rápido não está disponível. */
 	static final String DECODER_NORMAL = "decoder.onnx";
 	/** Modo rápido: textos por chamada do decoder. Com cache, cada passo custa quase só a leitura dos pesos,
-	 *  então juntar textos sai quase de graça (medido em ferramentas: 4,6 ms por linha sozinho, 1,6 ms com 8 textos). */
-	static final int TEXTOS_POR_CHAMADA_RAPIDO = 8;
+	 *  então juntar textos sai quase de graça (medido: 8,8 textos/s um por vez, 11,2 com 4, 11,0 com 8, 9,5 com 16). */
+	static final int TEXTOS_POR_CHAMADA_RAPIDO = 4;
 	/** URLs em que o modo rápido já foi tentado nesta sessão do jogo (não insiste a cada recarga). */
 	private static final Set<String> TENTOU_KV = ConcurrentHashMap.newKeySet();
 
@@ -352,113 +353,76 @@ final class Tradutor implements Modelo {
 	/**
 	 * Modo rápido (KV-cache): mesma busca, mas cada beam manda só a última palavra; o decoder devolve o cache
 	 * de autoatenção com uma posição a mais. Quando o beam search escolhe, cada beam novo herda o cache do
-	 * beam de onde veio (pais). A memória da frase em inglês (atenção cruzada) é calculada uma vez por texto.
+	 * beam de onde veio: o decoder faz essa reordenação por dentro (entrada "ordem"), e o cache vai direto da
+	 * saída de um passo para a entrada do próximo, sem passar pela memória do Java (não pesa no jogo).
+	 * A memória da frase em inglês (atenção cruzada) é calculada uma vez por texto ("texto" escolhe a linha).
 	 */
 	private void decodificarComCache(List<Busca> buscas, float[] hidden, long[] mask, int g, int smax, int d,
 	                                 BooleanSupplier cancelar) throws OrtException {
 		int nc = nomesCruz.size();
-		float[][] cz = new float[nc][];
-		long[] formaCz;
+		OrtSession.Result anterior = null;
+		OnnxTensor[] vazio = new OnnxTensor[nc];
 		try (OnnxTensor h = OnnxTensor.createTensor(env, FloatBuffer.wrap(hidden), new long[]{g, smax, d});
-		     OrtSession.Result r = cruz.run(Map.of("encoder_hidden_states", h))) {
-			formaCz = ((OnnxTensor) r.get(nomesCruz.get(0)).orElseThrow()).getInfo().getShape();
-			for (int c = 0; c < nc; c++) cz[c] = copiar((OnnxTensor) r.get(nomesCruz.get(c)).orElseThrow());
-		}
-		int cab = (int) formaCz[1], dc = (int) formaCz[3];
-		int blocoCz = cab * smax * dc; // um texto, numa camada
-		float[][] passado = null; // saída do passo anterior: [nAnterior, cab, t, dc]
-		OnnxTensor[] cruzT = null;
-		long[] msT = null;
-		String composicao = null; // textos ativos e quantos beams cada: se não muda, a atenção cruzada é reaproveitada
-		try {
+		     OnnxTensor m = OnnxTensor.createTensor(env, LongBuffer.wrap(mask), new long[]{g, smax});
+		     OrtSession.Result cz = cruz.run(Map.of("encoder_hidden_states", h))) {
+			long[] forma = ((OnnxTensor) cz.get(nomesCruz.get(0)).orElseThrow()).getInfo().getShape();
+			for (int c = 0; c < nc; c++) { // passo 0: cache vazio (tamanho 0), uma linha por texto
+				vazio[c] = OnnxTensor.createTensor(env, FloatBuffer.allocate(0), new long[]{g, forma[1], 0, forma[3]});
+			}
 			for (int passo = 0; ; passo++) {
 				if (cancelar.getAsBoolean()) throw new Modelo.Cancelado();
-				List<Integer> ativos = new ArrayList<>();
 				int n = 0;
-				StringBuilder comp = new StringBuilder();
+				for (Busca bu : buscas) if (!bu.terminou) n += bu.beams.size();
+				if (n == 0) break;
+				long[] ids = new long[n], ordem = new long[n], texto = new long[n];
+				int linha = 0;
 				for (int i = 0; i < g; i++) {
 					Busca bu = buscas.get(i);
 					if (bu.terminou) continue;
-					ativos.add(i);
-					n += bu.beams.size();
-					comp.append(i).append(':').append(bu.beams.size()).append(',');
-				}
-				if (ativos.isEmpty()) break;
-				int t = passo; // posições já no cache
-				int bloco = cab * t * dc;
-				long[] ids = new long[n];
-				float[][] pas = new float[nc][n * bloco];
-				int linha = 0;
-				for (int i : ativos) {
-					Busca bu = buscas.get(i);
-					for (int j = 0; j < bu.beams.size(); j++) {
+					for (int j = 0; j < bu.beams.size(); j++, linha++) {
 						int[] seq = bu.beams.get(j).seq;
 						ids[linha] = seq[seq.length - 1];
-						if (t > 0) {
-							int origem = bu.linha0 + bu.pais[j];
-							for (int c = 0; c < nc; c++) System.arraycopy(passado[c], origem * bloco, pas[c], linha * bloco, bloco);
-						}
-						linha++;
-					}
-				}
-				if (!comp.toString().equals(composicao)) {
-					composicao = comp.toString();
-					fechar(cruzT);
-					cruzT = new OnnxTensor[nc];
-					msT = new long[n * smax];
-					for (int c = 0; c < nc; c++) {
-						float[] x = new float[n * blocoCz];
-						int l = 0;
-						for (int i : ativos) {
-							for (int j = 0; j < buscas.get(i).beams.size(); j++, l++) {
-								System.arraycopy(cz[c], i * blocoCz, x, l * blocoCz, blocoCz);
-								if (c == 0) System.arraycopy(mask, i * smax, msT, l * smax, smax);
-							}
-						}
-						cruzT[c] = OnnxTensor.createTensor(env, FloatBuffer.wrap(x), new long[]{n, cab, smax, dc});
+						ordem[linha] = passo == 0 ? i : bu.linha0 + bu.pais[j];
+						texto[linha] = i;
 					}
 				}
 				linha = 0;
-				for (int i : ativos) { buscas.get(i).linha0 = linha; linha += buscas.get(i).beams.size(); }
-
+				for (Busca bu : buscas) {
+					if (bu.terminou) continue;
+					bu.linha0 = linha;
+					linha += bu.beams.size();
+				}
 				float[][] lp;
-				OnnxTensor[] pasT = new OnnxTensor[nc];
+				OrtSession.Result r;
 				try (OnnxTensor a = OnnxTensor.createTensor(env, LongBuffer.wrap(ids), new long[]{n, 1});
-				     OnnxTensor m = OnnxTensor.createTensor(env, LongBuffer.wrap(msT), new long[]{n, smax})) {
-					Map<String, OnnxTensor> entrada = new HashMap<>();
+				     OnnxTensor o = OnnxTensor.createTensor(env, LongBuffer.wrap(ordem), new long[]{n});
+				     OnnxTensor t = OnnxTensor.createTensor(env, LongBuffer.wrap(texto), new long[]{n})) {
+					Map<String, OnnxTensorLike> entrada = new HashMap<>();
 					entrada.put("input_ids", a);
+					entrada.put("ordem", o);
+					entrada.put("texto", t);
 					entrada.put("encoder_attention_mask", m);
 					for (int c = 0; c < nc; c++) {
-						entrada.put(nomesCruz.get(c), cruzT[c]);
-						pasT[c] = OnnxTensor.createTensor(env, FloatBuffer.wrap(pas[c]), new long[]{n, cab, t, dc});
-						entrada.put(nomesPassado.get(c), pasT[c]);
+						entrada.put(nomesCruz.get(c), (OnnxTensor) cz.get(nomesCruz.get(c)).orElseThrow());
+						entrada.put(nomesPassado.get(c), passo == 0 ? vazio[c] : (OnnxTensor) anterior.get(nomesNovo.get(c)).orElseThrow());
 					}
-					try (OrtSession.Result r = decKv.run(entrada)) {
-						lp = (float[][]) r.get("logprobs").orElseThrow().getValue();
-						passado = new float[nc][];
-						for (int c = 0; c < nc; c++) passado[c] = copiar((OnnxTensor) r.get(nomesNovo.get(c)).orElseThrow());
-					}
-				} finally {
-					fechar(pasT);
+					r = decKv.run(entrada);
 				}
+				if (anterior != null) anterior.close();
+				anterior = r;
+				lp = (float[][]) r.get("logprobs").orElseThrow().getValue();
 				int inicio = 0;
-				for (int i : ativos) {
-					Busca bu = buscas.get(i);
+				for (Busca bu : buscas) {
+					if (bu.terminou) continue;
 					int k = bu.beams.size();
 					bu.avancar(lp, inicio, passo);
 					inicio += k;
 				}
 			}
 		} finally {
-			fechar(cruzT);
+			if (anterior != null) anterior.close();
+			fechar(vazio);
 		}
-	}
-
-	private static float[] copiar(OnnxTensor t) {
-		FloatBuffer fb = t.getFloatBuffer();
-		float[] x = new float[fb.remaining()];
-		fb.get(x);
-		return x;
 	}
 
 	private static void fechar(OnnxTensor[] ts) {
