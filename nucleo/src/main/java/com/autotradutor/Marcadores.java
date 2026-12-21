@@ -6,16 +6,23 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Proteção dos marcadores de formato (%s, %1$s, %d, %%), códigos de cor/estilo (§a, §l...) e quebras de linha.
+ * Proteção dos marcadores de formato (%s, %1$s, %d, %%), códigos de cor/estilo (§a, §l...), quebras de linha e,
+ * para as missões do FTB Quests (e mods que usam o mesmo estilo): códigos de cor com & (&7, &e...), o "&" escapado
+ * (\&), trechos entre chaves ({image:...}, {@pagebreak}, {damage}) e links.
  * Antes de traduzir, cada marcador vira um token neutro; depois, o token volta a ser o marcador original.
  * Se a tradução perder, repetir ou inventar um token, restaurar() devolve null (melhor ficar em inglês).
  */
 final class Marcadores {
 	/**
 	 * O mesmo formato que o Minecraft reconhece em textos traduzíveis, mais § e quebra de linha.
-	 * "{0}" e "X0" que já venham no texto do mod também são protegidos ("X0" senão se confundiria com os nossos tokens).
+	 * "X0" que já venha no texto do mod também é protegido (senão se confundiria com os nossos tokens).
+	 * Links: o endereço inteiro, até o próximo espaço.
+	 * Chaves: qualquer trecho {...} numa linha só, sem chaves dentro ({0}, {damage}, {image:...}, {@pagebreak}).
+	 * &: só com o código em minúscula (&7, &e, &r), que é como as missões usam; "Friends&Foes" e "Rock & Roll" são
+	 * texto. "\&" é o "&" de verdade do FTB Quests.
 	 */
-	static final Pattern MARCADOR = Pattern.compile("%(?:\\d+\\$)?[A-Za-z%]|§[0-9a-fk-orA-FK-OR]|\\R|\\{\\d+}|(?<![\\p{L}\\p{N}])X\\d+(?![\\p{L}\\p{N}])");
+	static final Pattern MARCADOR = Pattern.compile("https?://\\S+|%(?:\\d+\\$)?[A-Za-z%]|§[0-9a-fk-orA-FK-OR]|&[0-9a-fk-or]|\\\\&"
+			+ "|\\R|\\{[^{}\\r\\n]*}|(?<![\\p{L}\\p{N}])X\\d+(?![\\p{L}\\p{N}])");
 	private static final Pattern LETRA = Pattern.compile("\\p{L}");
 
 	/** @param cola para cada marcador: {grudado no que vem antes, grudado no que vem depois} no original. */

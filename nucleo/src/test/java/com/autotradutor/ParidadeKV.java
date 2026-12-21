@@ -47,6 +47,9 @@ public final class ParidadeKV {
 		Files.writeString(saida, Config.GSON.toJson(difs));
 		System.out.printf("PARIDADE: %d de %d iguais (%.2f%%); %d diferentes -> %s%n", textos.size() - difs.size(), textos.size(),
 				100.0 * (textos.size() - difs.size()) / textos.size(), difs.size(), saida.toAbsolutePath());
+		long emInglesNormal = normal.stream().filter(java.util.Objects::isNull).count();
+		long emInglesRapido = rapido.stream().filter(java.util.Objects::isNull).count();
+		System.out.printf("MANTIDOS EM INGLÊS: normal %d | rápido %d (de %d)%n", emInglesNormal, emInglesRapido, textos.size());
 		if (ref != null) {
 			int iguaisHoje = 0, iguaisKv = 0, soHoje = 0, soKv = 0;
 			for (int i = 0; i < textos.size(); i++) {
