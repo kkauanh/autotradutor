@@ -123,8 +123,16 @@ Os dois mods incluem o código-fonte do núcleo (srcDir); mesmo modelo, config,
 cache e comportamento. ONNX Runtime embutido (`include` no Fabric, `jarJar` no
 NeoForge). Toda mudança no motor vale para as duas versões; recursos novos que
 mexem no jogo (ex.: comandos da Fase 2) precisam de cola nas duas.
-Pré-tradução fora do jogo e otimização de KV-cache: NÃO fazer por enquanto
-(decisão do usuário).
+Pré-tradução fora do jogo: NÃO fazer por enquanto (decisão do usuário).
+
+## Modo rápido / KV-cache (FEITO)
+`cruzado.onnx` + `decoder-kv.onnx` (`ferramentas/exportar_modelo_kv.py`, sem optimum;
+a reordenação dos beams é feita dentro do modelo, entradas `ordem`/`texto`). Ligado por
+padrão (`modoRapido`: auto/sim/nao); sem os arquivos, usa o `decoder.onnx` sem erro.
+3x mais rápido (segundo plano 4,6 -> 14 textos/s; força total 8,2 -> 25), lotes de 4
+textos por chamada. Não é 100% idêntico ao modo normal (int8 dinâmico): 83,5% iguais
+em 2000 textos, mesma qualidade contra o modelo fp32 (84,0% x 83,7%); o usuário aprovou
+ligar por padrão. Prova: `gradlew :nucleo:paridadeKV`; velocidade: `:nucleo:medirVelocidade`.
 
 ## Porte Fabric 1.20.1 (FEITO)
 Alvo atual do usuário: modpack "Prominence II: Hasturian Era" v4.1.12 (Fabric

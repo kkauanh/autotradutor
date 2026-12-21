@@ -33,8 +33,11 @@ final class Config {
 	 * RAPIDO_POR_PADRAO). "auto" deixa uma versão nova do mod mudar o padrão sem mexer no arquivo de quem já tem.
 	 */
 	String modoRapido = "auto";
-	/** O que "auto" significa nesta versão. Desligado até o usuário aprovar a prova de paridade (87,65% iguais). */
-	static final boolean RAPIDO_POR_PADRAO = false;
+	/**
+	 * O que "auto" significa nesta versão: ligado. Prova de paridade (2000 textos do Prominence): 83,5% iguais ao
+	 * modo normal, e a mesma qualidade (iguais ao modelo sem compressão: normal 83,7%, rápido 84,0%); 3x mais rápido.
+	 */
+	static final boolean RAPIDO_POR_PADRAO = true;
 	boolean indicador = true;
 	String cantoIndicador = "superior_esquerdo";
 	boolean revisaoOnline = false;

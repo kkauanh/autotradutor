@@ -85,7 +85,7 @@ Arquivo `config/autotradutor/config.json` (criado na primeira vez):
 |---|---|
 | `ativo` | `false` desliga o mod. |
 | `modeloUrl` | Endereço (pasta) de onde baixar `tokenizer.json`, `encoder.onnx` e `decoder.onnx` (no modo rápido, `cruzado.onnx` e `decoder-kv.onnx` no lugar do `decoder.onnx`). Troque para usar outro modelo. |
-| `modoRapido` | Tradutor com KV-cache (mais rápido, ~1 a cada 8 textos sai com uma palavra diferente, de qualidade igual). `sim`, `nao` ou `auto` (padrão do mod; hoje, desligado). Se os arquivos do modo rápido não puderem ser baixados, usa o modo normal sem erro. |
+| `modoRapido` | Tradutor com KV-cache: 3x mais rápido, mesma qualidade (cerca de 1 texto em 6 sai com alguma palavra diferente do modo normal, sem ficar pior). `auto` (padrão: ligado), `sim` ou `nao`. Se os arquivos do modo rápido não puderem ser baixados, usa o modo normal sem erro. |
 | `idiomaDestino` | Usado no nome do arquivo de cache (`cache-pt.json`). |
 | `threads` | Núcleos de CPU para o tradutor. `0` = automático (um quarto dos núcleos, para não pesar no jogo). |
 | `indicador` | `true` (padrão) mostra o progresso da tradução num canto da tela; `false` esconde. |
