@@ -271,6 +271,17 @@ class MotorTest {
 		f.vezes.values().forEach(v -> assertEquals(1, v.get()));
 	}
 
+	@Test
+	void statusJaDizTraduzindoAntesDoTrabalhoComecar() throws Exception {
+		Falso f = new Falso(2, 2);
+		Motor m = Motor.paraTeste(dir, config(4), new JogoFalso(), th -> { Thread.sleep(300); return f; });
+		m.processar(textos(5), Map.of(), Map.of(), Map.of());
+		assertTrue(m.status().traduzindo(), "logo depois de agendar já é 'traduzindo'");
+		assertEquals(5, m.status().total());
+		m.esperarTerminar(10_000);
+		assertFalse(m.status().traduzindo());
+	}
+
 	interface Condicao {
 		boolean ok();
 	}

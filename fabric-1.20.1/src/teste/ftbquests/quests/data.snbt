@@ -1,0 +1,5 @@
+{
+	default_quest_shape: "circle"
+	title: "&6&lTest Quest Book"
+	version: 13
+}

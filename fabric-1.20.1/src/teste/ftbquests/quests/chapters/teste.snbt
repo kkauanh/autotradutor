@@ -1,0 +1,83 @@
+{
+	filename: "teste"
+	group: "1A00000000000001"
+	id: "1B00000000000001"
+	order_index: 0
+	subtitle: ["&7Your first steps in the &6modded&7 world."]
+	title: "&eGetting Started"
+	quests: [
+		{
+			description: [
+				"&7The &5Wither&7 is a powerful boss that lives in the Nether."
+				""
+				"&eRecommended Level: 50"
+				"{@pagebreak}"
+				"{image:minecraft:textures/item/nether_star.png width:32 height:32 align:center}"
+				"[\"\", {\"text\":\"Click here\",\"color\":\"gold\"}]"
+			]
+			id: "1C00000000000001"
+			subtitle: "Defeat the boss of the Nether"
+			tasks: [{ id: "1D00000000000001", type: "checkmark" }]
+			title: "&6Kill the Wither"
+			x: 0.0d
+			y: 0.0d
+		}
+		{
+			description: ["&7The old library was carefully kept, but the magic inside these books slowly fades over the years. Nobody remembers who wrote them, yet scholars say they reveal great secrets to anyone patient enough to study them."]
+			id: "1C00000000000002"
+			subtitle: "Still warm from the forge"
+			tasks: [{ id: "1D00000000000002", type: "checkmark" }]
+			title: "Find the &4Ancient Library"
+			x: 2.0d
+			y: 0.0d
+		}
+		{
+			description: ["&7More info: https://wiki.example.com/Getting_Started"]
+			id: "1C00000000000003"
+			tasks: [{ id: "1D00000000000003", type: "checkmark" }]
+			title: "Block of Diamond"
+			x: 4.0d
+			y: 0.0d
+		}
+		{
+			description: ["&7&9Tools&7: Copper Pickaxe, fully enchanted with Efficiency (any Enchanting Table + Lapis Lazuli)."]
+			id: "1C00000000000004"
+			subtitle: "&aMining Speed \\& Durability"
+			tasks: [{ id: "1D00000000000004", type: "checkmark" }]
+			title: "&eA Shiny but Fragile Crystal"
+			x: 0.0d
+			y: 2.0d
+		}
+		{
+			description: ["Obtained from either smelting &4Raw Iron&r or carefully crushing &dAmethyst Shards&r."]
+			id: "1C00000000000005"
+			tasks: [{ id: "1D00000000000005", type: "checkmark" }]
+			title: "Explore a Desert Pyramid"
+			x: 2.0d
+			y: 2.0d
+		}
+		{
+			description: ["If you open this door, the guardian will wake up again and be even stronger, are you sure?"]
+			id: "1C00000000000006"
+			tasks: [{ id: "1D00000000000006", type: "checkmark" }]
+			title: "Time to Start Over"
+			x: 4.0d
+			y: 2.0d
+		}
+		{
+			id: "1C00000000000007"
+			tasks: [{ id: "1D00000000000007", type: "checkmark" }]
+			title: "Villager Trading"
+			x: 0.0d
+			y: 4.0d
+		}
+		{
+			description: ["&7All bows have new abilities from the &eExample Archery&7 mod."]
+			id: "1C00000000000008"
+			tasks: [{ id: "1D00000000000008", type: "checkmark" }]
+			title: "Spare Parts"
+			x: 2.0d
+			y: 4.0d
+		}
+	]
+}

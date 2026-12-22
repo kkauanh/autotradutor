@@ -93,7 +93,40 @@ public class AutoTradutor implements ClientModInitializer {
 					return 1;
 				}))));
 
+		// Missões do FTB Quests: só se o FTB Quests estiver instalado (não é dependência).
+		if (FabricLoader.getInstance().isModLoaded("ftbquests")) {
+			com.autotradutor.ftbquests.PonteFtbQuests.iniciar(motor);
+			if (System.getenv("AUTOTRADUTOR_TESTE_MISSOES") != null) com.autotradutor.ftbquests.TesteMissoes.iniciar(motor);
+		} else {
+			Motor.LOGGER.info("FTB Quests não está instalado: nada de missões para traduzir.");
+		}
+
 		testeAutomaticoDoTurbo(motor);
+		testeSairAoTerminar(motor);
+	}
+
+	/**
+	 * Só para teste (AUTOTRADUTOR_TESTE_SAIR=1): no menu principal, espera a tradução dos mods terminar e fecha o jogo,
+	 * para o teste do .jar rodar sozinho. Limite de 15 min.
+	 */
+	private static void testeSairAoTerminar(Motor motor) {
+		if (System.getenv("AUTOTRADUTOR_TESTE_SAIR") == null || System.getenv("AUTOTRADUTOR_TESTE_MISSOES") != null) return;
+		Thread t = new Thread(() -> {
+			try {
+				Minecraft mc = Minecraft.getInstance();
+				long limite = System.currentTimeMillis() + 15 * 60_000;
+				while (!(mc.screen instanceof TitleScreen) && System.currentTimeMillis() < limite) Thread.sleep(500);
+				Thread.sleep(5000);
+				while (motor.status().traduzindo() && System.currentTimeMillis() < limite) Thread.sleep(1000);
+				Thread.sleep(3000);
+				Motor.LOGGER.info("[teste] {}: {}", System.currentTimeMillis() < limite ? "tradução terminada, fechando o jogo" : "LIMITE DE TEMPO, fechando o jogo",
+						motor.status().resumo());
+				mc.execute(mc::stop);
+			} catch (InterruptedException ignored) {
+			}
+		}, "AutoTradutor-teste-sair");
+		t.setDaemon(true);
+		t.start();
 	}
 
 	/**

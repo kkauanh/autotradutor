@@ -81,6 +81,8 @@ public final class Motor {
 	private volatile boolean turbo;
 	/** O trabalho em andamento (null = nada a traduzir agora). */
 	private volatile Trabalho atual;
+	/** Trabalho agendado que ainda não começou (geração e total), para o status não dizer "nada" nesse intervalo. */
+	private volatile int agendadoG, agendadoTotal;
 
 	/** Textos das missões que o jogo recebeu (já sem as linhas que não se traduzem). */
 	private volatile Set<String> missoes = Set.of();
@@ -174,7 +176,11 @@ public final class Motor {
 
 	public Status status() {
 		Trabalho t = atual;
-		if (t == null) return new Status(false, false, false, 0, 0, 0, -1, paraleloTurbo());
+		if (t == null || t.g != geracao.get()) {
+			int ag = agendadoG;
+			if (ag != 0 && ag == geracao.get()) return new Status(true, true, turbo, 0, agendadoTotal, 0, -1, paraleloTurbo());
+			if (t == null) return new Status(false, false, false, 0, 0, 0, -1, paraleloTurbo());
+		}
 		double v = t.velocidadeRecente();
 		int feitos = t.feitos.get();
 		long resta = v > 0 ? (long) ((t.total - feitos) / v) : -1;
@@ -354,14 +360,21 @@ public final class Motor {
 		});
 
 		if (plano.pendentes().isEmpty()) {
+			agendadoG = 0;
 			Progresso.parar();
 			fila.submit(() -> terminar(g, automaticas, chavesPorTexto, gl));
 			return;
 		}
+		agendadoTotal = plano.pendentes().size();
+		agendadoG = g;
 		fila.submit(() -> {
-			if (geracao.get() != g) return;
-			traduzirPendentes(g, plano.pendentes(), gl, automaticas, chavesPorTexto);
-			terminar(g, automaticas, chavesPorTexto, gl);
+			try {
+				if (geracao.get() != g) return;
+				traduzirPendentes(g, plano.pendentes(), gl, automaticas, chavesPorTexto);
+				terminar(g, automaticas, chavesPorTexto, gl);
+			} finally {
+				if (agendadoG == g) agendadoG = 0;
+			}
 		});
 	}
 
@@ -406,6 +419,7 @@ public final class Motor {
 		textos.sort(Comparator.comparingInt(String::length).thenComparing(Comparator.naturalOrder()));
 		Trabalho t = new Trabalho(g, textos);
 		atual = t;
+		if (agendadoG == g) agendadoG = 0; // daqui em diante o status vem do próprio trabalho
 		Progresso.iniciar(t.total);
 		int maxTrabalhadores = paraleloTurbo();
 		try (Modelo modelo = abridor.abrir(config.threadsEfetivas())) {
