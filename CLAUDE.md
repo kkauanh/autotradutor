@@ -148,6 +148,23 @@ que trocam o idioma sem chamar o gancho de recarga: testada em produção com
 esses mods (baixados do Modrinth com autorização, em `mods-de-teste/`).
 Teste do .jar final: `gradlew :fabric-1.20.1:testeJar [-PcomMods]`.
 
+## Missões do FTB Quests (FEITO, só Fabric 1.20.1)
+As missões do Prominence são texto cru nos `.snbt` (sem chaves). Mixins OPCIONAIS
+(plugin `PluginMixinFtb`: só com o mod `ftbquests` instalado; FTB Quests é
+`modCompileOnly`, não vai no jar nem é dependência; `defaultRequire: 0`):
+coleta no fim de `ClientQuestFile.syncFromServer` (solo, anfitrião e convidado do
+LAN) -> `Motor.missoes()` (chaves sintéticas `[missão] texto`, mesma cadeia de
+prioridade, cache, força total); exibição pelos `@Redirect` das leituras de
+`rawTitle/rawSubtitle/rawDescription` em `getTitle/getSubtitle/getDescription` e
+do subtítulo do capítulo, só no cliente (texto cru, editor, arquivos e servidor
+interno ficam em inglês). Marcadores ampliados (mesmo X0/X1): `&x` minúsculo,
+`\&`, `{...}`, links; linhas JSON ficam em inglês. Medido nas missões reais:
+3,4% em inglês, 100% dos marcadores. Sem conflito com FTB Quest Translator e
+Quests Customizer. Testes: `gradlew :nucleo:medirMissoes -Pquests=PASTA` e
+`AUTOTRADUTOR_TESTE_MISSOES=1 gradlew :fabric-1.20.1:testeJar -PcomFtb [-PcomAddonsFtb]`
+(cria mundo, confere, captura de tela, fecha). Sem monitor (tela desligada), rode o
+teste dentro de `kwin_wayland --virtual --xwayland --exit-with-session SCRIPT`.
+
 ## Fase 2: correções da comunidade + site (EM CONSTRUÇÃO, por fatias)
 Tudo em camada gratuita, sem depender do PC do autor. Código em `servidor/`.
 

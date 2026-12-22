@@ -46,6 +46,8 @@ logs/
 modelo-hf/
 run-jar/
 mods-de-teste/
+mods-de-teste-ftb/
+resultados-noite/
 
 # servidor (Cloudflare)
 node_modules/

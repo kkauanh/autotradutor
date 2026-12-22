@@ -75,6 +75,7 @@ tasks.withType(JavaCompile).configureEach {
 //   gradlew :fabric-1.20.1:testeJar             (só o mod + Fabric API)
 //   gradlew :fabric-1.20.1:testeJar -PcomMods   (+ os mods de idioma de mods-de-teste/, baixados do Modrinth)
 //   gradlew :fabric-1.20.1:testeJar -PcomFtb    (+ FTB Quests e as missões de teste de src/teste/ftbquests)
+//   gradlew :fabric-1.20.1:testeJar -PcomFtb -PcomAddonsFtb   (+ addons do FTB de mods-de-teste-ftb/)
 // Testes automáticos (o jogo fecha sozinho e o resultado fica em run-jar/logs/latest.log):
 //   AUTOTRADUTOR_TESTE_SAIR=1     fecha quando a tradução dos mods termina
 //   AUTOTRADUTOR_TESTE_MISSOES=1  (com -PcomFtb) cria/abre um mundo, confere as missões traduzidas e fecha
@@ -90,6 +91,9 @@ tasks.register("testeJar", net.fabricmc.loom.task.prod.ClientProductionRunTask) 
 	if (project.hasProperty("comFtb")) {
 		mods.from(configurations.modsFtb)
 		dependsOn "prepararMissoesDeTeste"
+		// + addons do FTB Quests que o Prominence usa e que mexem nas mesmas classes (FTB Quest Translator,
+		// Quests Customizer), copiados para mods-de-teste-ftb/: prova de que não há conflito de Mixin.
+		if (project.hasProperty("comAddonsFtb")) mods.from(fileTree("mods-de-teste-ftb") { include "*.jar" })
 	}
 	runDir = project.layout.projectDirectory.dir("run-jar")
 	javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }
