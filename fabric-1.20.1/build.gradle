@@ -61,9 +61,21 @@ dependencies {
 processResources {
 	def version = project.version
 	inputs.property "version", version
+	// O fabric.mod.json tem acentos: lê e grava em UTF-8 em qualquer sistema (no Windows o padrão é outro).
+	filteringCharset = "UTF-8"
 	filesMatching("fabric.mod.json") {
 		expand "version": version
 	}
+}
+
+// Licenças e créditos dentro do .jar: a nossa (LGPL-3.0 + termo adicional de crédito), a GPL-3.0 em que ela se
+// apoia, os créditos do modelo e a licença MIT do ONNX Runtime, que vai embutido (a MIT exige o aviso em cada cópia).
+jar {
+	from(rootProject.file("LICENSE")) { rename { "LICENSE_autotradutor" } }
+	from(rootProject.file("COPYING")) { rename { "COPYING_autotradutor" } }
+	from(rootProject.file("NOTICE.md")) { rename { "NOTICE_autotradutor.md" } }
+	from(rootProject.file("CREDITOS.md")) { rename { "CREDITOS_autotradutor.md" } }
+	from(rootProject.file("terceiros/onnxruntime-LICENSE.txt")) { rename { "LICENSE_onnxruntime" } }
 }
 
 tasks.withType(JavaCompile).configureEach {

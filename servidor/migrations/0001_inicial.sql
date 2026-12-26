@@ -1,3 +1,6 @@
+-- AutoTradutor, por Kauan (kkauanh) — https://github.com/kkauanh/autotradutor
+-- SPDX-License-Identifier: LGPL-3.0-only
+-- Termo adicional (crédito do autor): veja NOTICE.md. Mantenha este aviso.
 -- Sugestões de tradução (da comunidade e, depois, do Pacote do Gemini).
 CREATE TABLE sugestoes (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,

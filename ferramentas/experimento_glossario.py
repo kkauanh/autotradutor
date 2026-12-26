@@ -1,3 +1,6 @@
+# AutoTradutor, por Kauan (kkauanh) — https://github.com/kkauanh/autotradutor
+# SPDX-License-Identifier: LGPL-3.0-only
+# Termo adicional (crédito do autor): veja NOTICE.md. Mantenha este aviso.
 """Experimento da Fatia 7B: glossário a partir de 80% do vanilla, prova nos 20% restantes."""
 import json, random, re, sys, time, collections
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

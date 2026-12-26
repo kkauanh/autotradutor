@@ -1,3 +1,6 @@
+// AutoTradutor, por Kauan (kkauanh) — https://github.com/kkauanh/autotradutor
+// SPDX-License-Identifier: LGPL-3.0-only
+// Termo adicional (crédito do autor): veja NOTICE.md. Mantenha este aviso.
 package com.autotradutor;
 
 import com.google.gson.JsonObject;
@@ -234,6 +237,7 @@ public final class Motor {
 
 	/** Lê a config e prepara o motor. null = mod desligado na config. */
 	public static Motor criar(Path pasta, Jogo jogo) {
+		LOGGER.info(Creditos.linhaDoLog());
 		Config config = Config.carregar(pasta.resolve("config.json"));
 		if (!config.ativo) {
 			LOGGER.info("AutoTradutor desligado na config (\"ativo\": false).");

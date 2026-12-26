@@ -1,3 +1,6 @@
+# AutoTradutor, por Kauan (kkauanh) — https://github.com/kkauanh/autotradutor
+# SPDX-License-Identifier: LGPL-3.0-only
+# Termo adicional (crédito do autor): veja NOTICE.md. Mantenha este aviso.
 """Uso: python exportar_modelo.py PASTA_SAIDA
 (precisa de: torch transformers sentencepiece huggingface_hub)
 

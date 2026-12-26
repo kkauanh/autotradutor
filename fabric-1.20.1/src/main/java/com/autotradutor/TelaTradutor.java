@@ -1,3 +1,6 @@
+// AutoTradutor, por Kauan (kkauanh) — https://github.com/kkauanh/autotradutor
+// SPDX-License-Identifier: LGPL-3.0-only
+// Termo adicional (crédito do autor): veja NOTICE.md. Mantenha este aviso.
 package com.autotradutor;
 
 import net.minecraft.client.gui.GuiGraphics;
@@ -9,6 +12,7 @@ import net.minecraft.network.chat.Component;
  * Tela "AutoTradutor": progresso (X/Y, %), velocidade, tempo restante e as duas velocidades.
  * A força total só fica ligada enquanto esta tela está aberta: sair dela por qualquer caminho (Esc, botão,
  * outra tela por cima, desconectar) volta ao segundo plano. Num mundo local, o jogo fica pausado aqui.
+ * No rodapé: o crédito do autor e do modelo, e o botão "Apoie".
  */
 final class TelaTradutor extends Screen {
 	private static final int VERDE = 0xFF55FF55, AMARELO = 0xFFFFFF55, CINZA = 0xFFAAAAAA, BRANCO = 0xFFFFFFFF;
@@ -46,6 +50,9 @@ final class TelaTradutor extends Screen {
 	private void montar() {
 		clearWidgets();
 		layout = estado();
+		// Rodapé: botão "Apoie", discreto, no canto (abre a tela com o Ko-fi e a chave Pix).
+		addRenderableWidget(Button.builder(Component.literal("♥ Apoie"), b -> minecraft.setScreen(new TelaApoie(this)))
+				.bounds(width - 66, height - 24, 60, 20).build());
 		int cx = width / 2, y = height / 2 + 30;
 		if (layout == 2) {
 			addRenderableWidget(Button.builder(Component.literal("Cancelar e voltar ao segundo plano"), b -> voltarAoNormal())
@@ -102,6 +109,7 @@ final class TelaTradutor extends Screen {
 				g.drawCenteredString(font, "Força total: usa o processador todo (o jogo trava até você voltar).", cx, y + 85, CINZA);
 			}
 		}
+		TelaApoie.rodape(g, font, height);
 		super.render(g, mouseX, mouseY, delta);
 	}
 

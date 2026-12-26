@@ -1,3 +1,6 @@
+// AutoTradutor, por Kauan (kkauanh) — https://github.com/kkauanh/autotradutor
+// SPDX-License-Identifier: LGPL-3.0-only
+// Termo adicional (crédito do autor): veja NOTICE.md. Mantenha este aviso.
 package com.autotradutor;
 
 import net.fabricmc.api.ClientModInitializer;
@@ -103,6 +106,43 @@ public class AutoTradutor implements ClientModInitializer {
 
 		testeAutomaticoDoTurbo(motor);
 		testeSairAoTerminar(motor);
+		testeTelas(motor);
+	}
+
+	/**
+	 * Só para teste (AUTOTRADUTOR_TESTE_TELAS=1): no menu principal, abre a tela do AutoTradutor e a tela "Apoie", tira
+	 * uma captura de cada (screenshots/tela-autotradutor.png e tela-apoie.png) e fecha o jogo. Limite de 10 min.
+	 */
+	private static void testeTelas(Motor motor) {
+		if (System.getenv("AUTOTRADUTOR_TESTE_TELAS") == null) return;
+		Thread t = new Thread(() -> {
+			try {
+				Minecraft mc = Minecraft.getInstance();
+				long limite = System.currentTimeMillis() + 10 * 60_000;
+				while (!(mc.screen instanceof TitleScreen) && System.currentTimeMillis() < limite) Thread.sleep(500);
+				Thread.sleep(3000);
+				Screen menu = mc.screen;
+				TelaTradutor tela = new TelaTradutor(menu, motor, false);
+				mc.execute(() -> mc.setScreen(tela));
+				Thread.sleep(2000);
+				capturar(mc, "tela-autotradutor.png");
+				mc.execute(() -> mc.setScreen(new TelaApoie(tela)));
+				Thread.sleep(2000);
+				capturar(mc, "tela-apoie.png");
+				Thread.sleep(1000);
+				Motor.LOGGER.info("[teste-telas] fechando o jogo; tela atual: {}", mc.screen == null ? "nenhuma" : mc.screen.getClass().getSimpleName());
+				mc.execute(mc::stop);
+			} catch (InterruptedException ignored) {
+			}
+		}, "AutoTradutor-teste-telas");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	private static void capturar(Minecraft mc, String nome) throws InterruptedException {
+		mc.execute(() -> net.minecraft.client.Screenshot.grab(mc.gameDirectory, nome, mc.getMainRenderTarget(),
+				c -> Motor.LOGGER.info("[teste-telas] captura: {} ({})", nome, c.getString())));
+		Thread.sleep(1000);
 	}
 
 	/**
