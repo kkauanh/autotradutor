@@ -1,5 +1,5 @@
 // O motor de tradução, sem Minecraft. Este projeto só compila e testa o motor;
-// os .jar do mod (fabric/ e neoforge/) incluem o código-fonte daqui diretamente.
+// os .jar do mod (fabric-*, forge-* e neoforge-*) incluem o código-fonte daqui diretamente.
 plugins {
 	id 'java'
 }

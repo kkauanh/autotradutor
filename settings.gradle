@@ -20,5 +20,9 @@ plugins {
 
 rootProject.name = 'autotradutor'
 
-// nucleo: o motor de tradução (Java puro). fabric/neoforge: a cola com cada versão do Minecraft.
-include 'nucleo', 'fabric', 'fabric-1.20.1', 'fabric-1.21.1', 'forge-1.20.1', 'neoforge'
+// nucleo: o motor de tradução (Java puro). Os outros são a cola com cada <loader>-<versão do Minecraft>.
+// (comum-1.21.1/ não é módulo: é código que fabric-1.21.1 e neoforge-1.21.1 incluem.)
+include 'nucleo', 'fabric-1.20.1', 'fabric-1.21.1', 'forge-1.20.1', 'neoforge-1.21.1'
+
+// fabric/ (Minecraft 26.4) está incompleta e não compila; fica fora do build padrão: gradlew -PcomFabric26 ...
+if (startParameter.projectProperties.containsKey('comFabric26')) include 'fabric'

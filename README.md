@@ -5,8 +5,8 @@
 **Traduz para português do Brasil os mods que não têm tradução: sozinho, enquanto você joga e
 sem internet.** Por **Kauan (kkauanh)**.
 
-![Minecraft 1.20.1](https://img.shields.io/badge/Minecraft-1.20.1-62B47A)
-![Fabric](https://img.shields.io/badge/loader-Fabric-DBD0B4)
+![Minecraft 1.20.1 e 1.21.1](https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1-62B47A)
+![Fabric, NeoForge e Forge](https://img.shields.io/badge/loader-Fabric%20%7C%20NeoForge%20%7C%20Forge-DBD0B4)
 ![Licença LGPL-3.0](https://img.shields.io/badge/licen%C3%A7a-LGPL--3.0-blue)
 
 > **English summary:** AutoTradutor is a client-side Minecraft mod that automatically translates
@@ -29,17 +29,19 @@ sem internet.** Por **Kauan (kkauanh)**.
 | Minecraft | Loader | Situação | Arquivo |
 |---|---|---|---|
 | **1.20.1** | **Fabric** (Loader 0.14.21+ e Fabric API) | ✅ Pronta | `autotradutor-fabric-1.20.1-<versão>.jar` |
-| 1.21.1 | NeoForge | 🔧 Em reconstrução | — |
-| 1.20.1 | Forge | 📋 Planejada | — |
-| 1.21.1 | Fabric | 📋 Planejada | — |
+| 1.21.1 | NeoForge (21.1+) | 🧪 Nova: passou nos testes automáticos, falta testar em modpacks grandes | `autotradutor-neoforge-1.21.1-<versão>.jar` |
+| 1.21.1 | Fabric (Loader 0.16+ e Fabric API) | 🧪 Nova: idem | `autotradutor-fabric-1.21.1-<versão>.jar` |
+| 1.20.1 | Forge (47.1+) | 🧪 Experimental: idem | `autotradutor-forge-1.20.1-<versão>.jar` |
 
-Requisitos da versão pronta: **Java 17** (o que o launcher já usa para o 1.20.1), ~335 MB de
+Pegue o arquivo do **seu** loader e da **sua** versão do Minecraft: um não funciona no lugar do outro.
+
+Requisitos: **Java 17** no 1.20.1 e **Java 21** no 1.21.1 (o launcher já cuida disso), ~335 MB de
 disco para o modelo e ~0,7 GB de RAM a mais **só enquanto traduz**.
 
 ## Como instalar
 
-1. Tenha o **Fabric** com a **Fabric API** no seu perfil do Minecraft 1.20.1 (CurseForge, Prism,
-   Modrinth App e o launcher oficial servem).
+1. Tenha um perfil do Minecraft com um dos loaders da tabela (CurseForge, Prism, Modrinth App e o
+   launcher oficial servem). No Fabric, instale também a **Fabric API**.
 2. Coloque o `.jar` do AutoTradutor na pasta `mods`.
 3. No jogo: **Opções → Idioma → Português (Brasil)**. O mod só age com esse idioma.
 4. Na primeira vez, o mod baixa o modelo de tradução (**~335 MB**) do Hugging Face para
@@ -206,7 +208,8 @@ fica em inglês.
 ## Para desenvolvedores
 
 ```
-./gradlew :fabric-1.20.1:build      # gera fabric-1.20.1/build/libs/autotradutor-fabric-1.20.1-<versão>.jar
+./gradlew build                     # compila tudo; cada .jar fica em <módulo>/build/libs/
+./gradlew :fabric-1.20.1:build      # só um módulo (fabric-1.20.1, fabric-1.21.1, forge-1.20.1, neoforge-1.21.1)
 ./gradlew :nucleo:test              # testes do motor (não abrem o jogo)
 ./gradlew :fabric-1.20.1:runClient  # Minecraft 1.20.1 de desenvolvimento com o mod
 ./gradlew :fabric-1.20.1:testeJar [-PcomMods] [-PcomFtb [-PcomAddonsFtb]]
@@ -217,8 +220,8 @@ fica em inglês.
   `AUTOTRADUTOR_TESTE_SAIR=1` (espera a tradução terminar), `AUTOTRADUTOR_TESTE_MISSOES=1` com
   `-PcomFtb` (cria um mundo, confere as missões e tira uma captura de tela) e
   `AUTOTRADUTOR_TESTE_TELAS=1` (captura a tela do AutoTradutor e a tela Apoie).
-- Sem monitor, rode o teste dentro de uma tela virtual:
-  `kwin_wayland --virtual --xwayland --exit-with-session SCRIPT`.
+- `ferramentas/testar-no-jogo.sh NOME MÓDULO TAREFA` roda esses testes em qualquer versão, dentro
+  de uma tela virtual (serve com o monitor desligado). Exemplos no começo do arquivo.
 - Medições: `:nucleo:medirMissoes -Pquests=PASTA` (missões de um modpack),
   `:nucleo:paridadeKV` (modo rápido x normal) e `:nucleo:medirVelocidade`.
 
@@ -231,10 +234,15 @@ Estrutura:
   - `Creditos`: o crédito do autor e os links de apoio, iguais em todas as versões.
 - `fabric-1.20.1/`: a "cola" com o Minecraft 1.20.1 (Fabric, nomes oficiais da Mojang). Os
   Mixins do FTB Quests só ligam se ele estiver instalado.
-- `neoforge/` (1.21.1) e `fabric/` (26.4): versões antigas **em reconstrução**. Ainda não
-  compilam um mod completo.
+- `comum-1.21.1/`: o código que mexe no Minecraft 1.21.1 e é igual em todo loader (idioma, telas,
+  comandos, missões do FTB Quests). Não é um módulo: os dois abaixo o incluem.
+- `fabric-1.21.1/` e `neoforge-1.21.1/`: só ligam os eventos de cada loader ao código comum.
+- `forge-1.20.1/`: a cola do Forge; as telas e os Mixins são lidos de `fabric-1.20.1/`. O jogo final
+  do Forge usa nomes embaralhados, então o teste que vale é o `ferramentas/testar-forge.py`.
+- `fabric/` (26.4): versão antiga **incompleta**, fora do build padrão (`-PcomFabric26`).
 - `servidor/`: a Fase 2 (correções da comunidade), **em construção**.
-- `ferramentas/`: conversão do modelo (`exportar_modelo.py` e `exportar_modelo_kv.py`) e o
+- `docs/`: o logo e o card do modelo no Hugging Face (`modelo-hf.md`).
+- `ferramentas/`: testes no jogo, conversão do modelo (`exportar_modelo.py` e `exportar_modelo_kv.py`) e o
   experimento que escolheu as técnicas do glossário (`experimento_glossario.py`).
 
 ### Hospedar o modelo na sua conta do Hugging Face
@@ -246,7 +254,7 @@ Estrutura:
    python ferramentas/exportar_modelo_kv.py modelo-hf
    ```
    Isso cria `encoder.onnx`, `decoder.onnx`, `cruzado.onnx`, `decoder-kv.onnx` (int8) e
-   `tokenizer.json`. Copie também `ferramentas/README-modelo-hf.md` como `README.md`: ele tem os
+   `tokenizer.json`. Copie também `docs/modelo-hf.md` como `README.md`: ele tem os
    créditos que a licença do modelo exige.
 2. No Hugging Face, crie um modelo **público** com a licença **cc-by-4.0** e envie os 6 arquivos.
 3. No `config.json`, troque `modeloUrl` para

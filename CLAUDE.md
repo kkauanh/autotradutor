@@ -114,12 +114,25 @@ troca para o português quando ficar pronto (ou na próxima recarga de idioma).
     mostrar "Tradução concluída" por 5 s. Config: `indicador` (liga, padrão
     true) e `cantoIndicador` (padrão superior_esquerdo).
 
-## Porte NeoForge 1.21.1 (FEITO)
+## Estrutura atual (reorganizada em 26/12/2026)
+`<loader>-<versão>`: `fabric-1.20.1`, `fabric-1.21.1`, `forge-1.20.1`, `neoforge-1.21.1`. `nucleo/` = motor;
+`comum-1.21.1/` = código do Minecraft 1.21.1 igual em todo loader (não é módulo, é srcDir dos dois 1.21.1).
+`forge-1.20.1` lê telas/Mixins de `fabric-1.20.1` e `Cliente`/`TestesNoJogo` de `comum-1.21.1` (tarefa
+`fontesComuns`): mudar esses arquivos afeta o Forge. `fabric/` (26.4) está incompleta e fora do build
+(`-PcomFabric26`). `notas/` (fora do Git) guarda planos, relatórios e roteiros. `docs/modelo-hf.md` = card do HF.
+
+Testes no jogo: `ferramentas/testar-no-jogo.sh NOME MÓDULO TAREFA [-PcomFtb]` (tela virtual; resultado em
+`resultados-testes/`). Referências (sem FTB): NeoForge 1.21.1 = 7622 chaves / 128 oficiais / 364 novos; Fabric
+1.21.1 = 7399 / 70 / 216. Forge 1.20.1: o ambiente de desenvolvimento não vale, só o Forge de produção
+(`ferramentas/testar-forge.py`, instalador oficial em `run-jar/instalacao/`).
+
+FTB Quests 2101 (1.21.1): os textos vêm de tabelas por idioma (`quests/lang/*.snbt`) que chegam DEPOIS das missões;
+por isso a coleta também escuta `TranslationManager.syncTableFromServer`. pt_br do modpack = tradução humana, ganha.
+ONNX no Forge 1.20.1: reembalado com `FMLModType: GAMELIBRARY`. `pt-br.json` com hífen: só nas versões 1.20.1.
+
+## Porte NeoForge 1.21.1 (refeito em 26/12/2026: o código original se perdeu em dez/2026)
 Pedido do usuário para o modpack "Ambient Odyssey" (NeoForge 21.1.268, MC 1.21.1,
-535 mods, ~40 mil textos sem pt_br). Estrutura em subprojetos Gradle:
-`nucleo/` (motor, Java puro, compilado para Java 21, com os testes), `fabric/`
-(Fabric 26.4, Java 25) e `neoforge/` (NeoForge 1.21.1, ModDevGradle, Java 21).
-Os dois mods incluem o código-fonte do núcleo (srcDir); mesmo modelo, config,
+535 mods, ~40 mil textos sem pt_br). Os mods incluem o código-fonte do núcleo (srcDir); mesmo modelo, config,
 cache e comportamento. ONNX Runtime embutido (`include` no Fabric, `jarJar` no
 NeoForge). Toda mudança no motor vale para as duas versões; recursos novos que
 mexem no jogo (ex.: comandos da Fase 2) precisam de cola nas duas.
