@@ -1,0 +1,56 @@
+{
+	filename: "teste"
+	group: "1A00000000000001"
+	id: "1B00000000000001"
+	order_index: 0
+	quests: [
+		{
+			id: "1C00000000000001"
+			tasks: [{ id: "1D00000000000001", type: "checkmark" }]
+			x: 0.0d
+			y: 0.0d
+		}
+		{
+			id: "1C00000000000002"
+			tasks: [{ id: "1D00000000000002", type: "checkmark" }]
+			x: 2.0d
+			y: 0.0d
+		}
+		{
+			id: "1C00000000000003"
+			tasks: [{ id: "1D00000000000003", type: "checkmark" }]
+			x: 4.0d
+			y: 0.0d
+		}
+		{
+			id: "1C00000000000004"
+			tasks: [{ id: "1D00000000000004", type: "checkmark" }]
+			x: 0.0d
+			y: 2.0d
+		}
+		{
+			id: "1C00000000000005"
+			tasks: [{ id: "1D00000000000005", type: "checkmark" }]
+			x: 2.0d
+			y: 2.0d
+		}
+		{
+			id: "1C00000000000006"
+			tasks: [{ id: "1D00000000000006", type: "checkmark" }]
+			x: 4.0d
+			y: 2.0d
+		}
+		{
+			id: "1C00000000000007"
+			tasks: [{ id: "1D00000000000007", type: "checkmark" }]
+			x: 0.0d
+			y: 4.0d
+		}
+		{
+			id: "1C00000000000008"
+			tasks: [{ id: "1D00000000000008", type: "checkmark" }]
+			x: 2.0d
+			y: 4.0d
+		}
+	]
+}

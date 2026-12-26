@@ -1,0 +1,17 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.autotradutor.mixin.ftbquests",
+  "plugin": "com.autotradutor.ftbquests.PluginMixinFtb",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ChapterButtonMixin",
+    "ClientQuestFileMixin",
+    "QuestMixin",
+    "QuestObjectBaseMixin",
+    "TranslationManagerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 
-/** Indicador discreto de progresso num canto da tela (mesmo visual da versão Fabric). */
+/** Indicador discreto de progresso num canto da tela (o mesmo visual em todas as versões). */
 final class Indicador {
 	private static final int MARGEM = 4, PAD = 3, LARGURA_MIN = 120, ALTURA_BARRA = 3;
 

@@ -3,16 +3,32 @@ plugins {
 }
 
 base {
-	archivesName = "autotradutor-neoforge"
+	archivesName = "autotradutor-neoforge-1.21.1"
 }
 
-// O motor (nucleo/) entra compilado dentro deste .jar.
+// O motor (nucleo/) e o código da 1.21.1 igual em todo loader (comum-1.21.1/) entram compilados dentro deste .jar.
 sourceSets.main.java.srcDir rootProject.file("nucleo/src/main/java")
+sourceSets.main.java.srcDir rootProject.file("comum-1.21.1/src/main/java")
+sourceSets.main.resources.srcDir rootProject.file("comum-1.21.1/src/main/resources")
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 repositories {
 	mavenCentral()
+	// FTB Quests (e o que ele usa): só para compilar a ponte opcional e para o teste com missões.
+	exclusiveContent {
+		forRepository { maven { name = "FTB"; url = "https://maven.ftb.dev/releases" } }
+		filter { includeGroup "dev.ftb.mods" }
+	}
+	exclusiveContent {
+		forRepository { maven { name = "Architectury"; url = "https://maven.architectury.dev/" } }
+		filter { includeGroup "dev.architectury" }
+	}
+}
+
+configurations {
+	// FTB Quests e dependências, para o teste com missões (-PcomFtb).
+	modsFtb { transitive = false }
 }
 
 neoForge {
@@ -22,7 +38,10 @@ neoForge {
 			client()
 		}
 		// Teste do .jar final, como num perfil real: o mod NÃO vem deste projeto, só de run-jar/mods/.
-		// Rodar com: gradlew :neoforge:runTesteJar -PtesteJar
+		//   gradlew :neoforge-1.21.1:runTesteJar -PtesteJar            (só o mod)
+		//   gradlew :neoforge-1.21.1:runTesteJar -PtesteJar -PcomMods  (+ os .jar que você puser em mods-de-teste/)
+		//   gradlew :neoforge-1.21.1:runTesteJar -PtesteJar -PcomFtb   (+ FTB Quests e as missões de teste)
+		// Com AUTOTRADUTOR_TESTE_SAIR=1 ou AUTOTRADUTOR_TESTE_MISSOES=1 o jogo confere tudo e fecha sozinho.
 		testeJar {
 			client()
 			gameDirectory = project.file("run-jar")
@@ -37,6 +56,16 @@ neoForge {
 }
 
 dependencies {
+	// FTB Quests: OPCIONAL. Só para compilar a ponte (pacote ftbquests e os Mixins); não vai no .jar nem é exigido.
+	['ftb-quests': project.ftb_quests_version_1211, 'ftb-library': project.ftb_library_version_1211].each { nome, v ->
+		compileOnly("dev.ftb.mods:${nome}-neoforge:${v}") { transitive = false }
+	}
+	compileOnly("dev.architectury:architectury-neoforge:${project.architectury_version_1211}") { transitive = false }
+	modsFtb "dev.ftb.mods:ftb-quests-neoforge:${project.ftb_quests_version_1211}"
+	modsFtb "dev.ftb.mods:ftb-library-neoforge:${project.ftb_library_version_1211}"
+	modsFtb "dev.ftb.mods:ftb-teams-neoforge:${project.ftb_teams_version_1211}"
+	modsFtb "dev.architectury:architectury-neoforge:${project.architectury_version_1211}"
+
 	// Tradutor offline. "jarJar" coloca a biblioteca dentro do .jar do mod (como o "include" do Fabric).
 	implementation "com.microsoft.onnxruntime:onnxruntime:${project.onnxruntime_version}"
 	jarJar "com.microsoft.onnxruntime:onnxruntime:${project.onnxruntime_version}"
@@ -48,12 +77,41 @@ dependencies {
 processResources {
 	def version = project.version
 	inputs.property "version", version
+	filteringCharset = "UTF-8"
 	filesMatching("META-INF/neoforge.mods.toml") {
 		expand "version": version
 	}
 }
 
+// Licenças e créditos dentro do .jar: a nossa (LGPL-3.0 + termo adicional de crédito), a GPL-3.0 em que ela se
+// apoia, os créditos do modelo e a licença MIT do ONNX Runtime, que vai embutido (a MIT exige o aviso em cada cópia).
+jar {
+	from(rootProject.file("LICENSE")) { rename { "LICENSE_autotradutor" } }
+	from(rootProject.file("COPYING")) { rename { "COPYING_autotradutor" } }
+	from(rootProject.file("NOTICE.md")) { rename { "NOTICE_autotradutor.md" } }
+	from(rootProject.file("CREDITOS.md")) { rename { "CREDITOS_autotradutor.md" } }
+	from(rootProject.file("terceiros/onnxruntime-LICENSE.txt")) { rename { "LICENSE_onnxruntime" } }
+}
+
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = 21
 	it.options.encoding = "UTF-8"
+}
+
+// Monta run-jar/mods/ com o .jar final recém-gerado (e o FTB Quests ou outros mods, se pedidos).
+tasks.register("prepararModsDeTeste", Sync) {
+	from tasks.named("jar")
+	if (project.hasProperty("comMods")) from(fileTree("mods-de-teste") { include "*.jar" })
+	if (project.hasProperty("comFtb")) from configurations.modsFtb
+	into "run-jar/mods"
+}
+
+tasks.register("prepararMissoesDeTeste", Sync) {
+	from rootProject.file("comum-1.21.1/src/teste/ftbquests/quests")
+	into "run-jar/config/ftbquests/quests"
+}
+
+tasks.matching { it.name == "runTesteJar" }.configureEach {
+	dependsOn "prepararModsDeTeste"
+	if (project.hasProperty("comFtb")) dependsOn "prepararMissoesDeTeste"
 }

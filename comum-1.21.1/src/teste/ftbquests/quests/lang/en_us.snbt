@@ -1,0 +1,31 @@
+{
+	chapter.1B00000000000001.title: "&eGetting Started"
+	chapter.1B00000000000001.chapter_subtitle: ["&7Your first steps in the &6modded&7 world."]
+	chapter_group.1A00000000000001.title: "&6Combat \\& Gear"
+	file.0000000000000001.title: "&6&lTest Quest Book"
+	quest.1C00000000000001.title: "&6Kill the Wither"
+	quest.1C00000000000001.quest_subtitle: "Defeat the boss of the Nether"
+	quest.1C00000000000001.quest_desc: [
+		"&7The &5Wither&7 is a powerful boss that lives in the Nether."
+		""
+		"&eRecommended Level: 50"
+		"{@pagebreak}"
+		"{image:minecraft:textures/item/nether_star.png width:32 height:32 align:center}"
+		"[\"\", {\"text\":\"Click here\",\"color\":\"gold\"}]"
+	]
+	quest.1C00000000000002.title: "Find the &4Ancient Library"
+	quest.1C00000000000002.quest_subtitle: "Still warm from the forge"
+	quest.1C00000000000002.quest_desc: ["&7The old library was carefully kept, but the magic inside these books slowly fades over the years. Nobody remembers who wrote them, yet scholars say they reveal great secrets to anyone patient enough to study them."]
+	quest.1C00000000000003.title: "Block of Diamond"
+	quest.1C00000000000003.quest_desc: ["&7More info: https://wiki.example.com/Getting_Started"]
+	quest.1C00000000000004.title: "&eA Shiny but Fragile Crystal"
+	quest.1C00000000000004.quest_subtitle: "&aMining Speed \\& Durability"
+	quest.1C00000000000004.quest_desc: ["&7&9Tools&7: Copper Pickaxe, fully enchanted with Efficiency (any Enchanting Table + Lapis Lazuli)."]
+	quest.1C00000000000005.title: "Explore a Desert Pyramid"
+	quest.1C00000000000005.quest_desc: ["Obtained from either smelting &4Raw Iron&r or carefully crushing &dAmethyst Shards&r."]
+	quest.1C00000000000006.title: "Time to Start Over"
+	quest.1C00000000000006.quest_desc: ["If you open this door, the guardian will wake up again and be even stronger, are you sure?"]
+	quest.1C00000000000007.title: "Villager Trading"
+	quest.1C00000000000008.title: "Spare Parts"
+	quest.1C00000000000008.quest_desc: ["&7All bows have new abilities from the &eExample Archery&7 mod."]
+}

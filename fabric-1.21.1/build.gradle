@@ -1,0 +1,110 @@
+plugins {
+	// A 1.21.1 vem com nomes embaralhados: esta variante do Loom "desembaralha" com os nomes oficiais da Mojang.
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+}
+
+base {
+	archivesName = "autotradutor-fabric-1.21.1"
+}
+
+// O motor (nucleo/) e o código da 1.21.1 igual em todo loader (comum-1.21.1/) entram compilados dentro deste .jar.
+sourceSets.main.java.srcDir rootProject.file("nucleo/src/main/java")
+sourceSets.main.java.srcDir rootProject.file("comum-1.21.1/src/main/java")
+sourceSets.main.resources.srcDir rootProject.file("comum-1.21.1/src/main/resources")
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+loom {
+	// Libera o mapa de textos do idioma carregado (ClientLanguage.storage) para acrescentar as traduções.
+	accessWidenerPath = file("src/main/resources/autotradutor.accesswidener")
+}
+
+repositories {
+	// FTB Quests (e o que ele usa): só para compilar a ponte opcional e para o teste com missões.
+	exclusiveContent {
+		forRepository { maven { name = "FTB"; url = "https://maven.ftb.dev/releases" } }
+		filter { includeGroup "dev.ftb.mods" }
+	}
+	exclusiveContent {
+		forRepository { maven { name = "Architectury"; url = "https://maven.architectury.dev/" } }
+		filter { includeGroup "dev.architectury" }
+	}
+}
+
+configurations {
+	// Mods "de produção" para o teste do .jar final (como estão no CurseForge/Modrinth).
+	modsDeProducao { transitive = false }
+	// FTB Quests e dependências, para o teste com missões (-PcomFtb).
+	modsFtb { transitive = false }
+}
+
+dependencies {
+	modsDeProducao "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version_1211}"
+
+	minecraft "com.mojang:minecraft:1.21.1"
+	mappings loom.officialMojangMappings()
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version_1211}"
+
+	// FTB Quests: OPCIONAL. Só para compilar a ponte (pacote ftbquests e os Mixins); não vai no .jar nem é exigido.
+	modCompileOnly("dev.ftb.mods:ftb-quests-fabric:${project.ftb_quests_version_1211}") { transitive = false }
+	modCompileOnly("dev.ftb.mods:ftb-library-fabric:${project.ftb_library_version_1211}") { transitive = false }
+	modCompileOnly("dev.architectury:architectury-fabric:${project.architectury_version_1211}") { transitive = false }
+	modsFtb "dev.ftb.mods:ftb-quests-fabric:${project.ftb_quests_version_1211}"
+	modsFtb "dev.ftb.mods:ftb-library-fabric:${project.ftb_library_version_1211}"
+	modsFtb "dev.ftb.mods:ftb-teams-fabric:${project.ftb_teams_version_1211}"
+	modsFtb "dev.architectury:architectury-fabric:${project.architectury_version_1211}"
+
+	// Tradutor offline. "include" coloca a biblioteca dentro do .jar do mod.
+	implementation "com.microsoft.onnxruntime:onnxruntime:${project.onnxruntime_version}"
+	include "com.microsoft.onnxruntime:onnxruntime:${project.onnxruntime_version}"
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+	// O fabric.mod.json tem acentos: lê e grava em UTF-8 em qualquer sistema (no Windows o padrão é outro).
+	filteringCharset = "UTF-8"
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+// Licenças e créditos dentro do .jar: a nossa (LGPL-3.0 + termo adicional de crédito), a GPL-3.0 em que ela se
+// apoia, os créditos do modelo e a licença MIT do ONNX Runtime, que vai embutido (a MIT exige o aviso em cada cópia).
+jar {
+	from(rootProject.file("LICENSE")) { rename { "LICENSE_autotradutor" } }
+	from(rootProject.file("COPYING")) { rename { "COPYING_autotradutor" } }
+	from(rootProject.file("NOTICE.md")) { rename { "NOTICE_autotradutor.md" } }
+	from(rootProject.file("CREDITOS.md")) { rename { "CREDITOS_autotradutor.md" } }
+	from(rootProject.file("terceiros/onnxruntime-LICENSE.txt")) { rename { "LICENSE_onnxruntime" } }
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 21
+	it.options.encoding = "UTF-8"
+}
+
+// Teste do .jar final num Minecraft 1.21.1 de PRODUÇÃO (como um perfil real), sem o código deste projeto:
+//   gradlew :fabric-1.21.1:testeJar             (só o mod + Fabric API)
+//   gradlew :fabric-1.21.1:testeJar -PcomMods   (+ os .jar que você puser em mods-de-teste/)
+//   gradlew :fabric-1.21.1:testeJar -PcomFtb    (+ FTB Quests e as missões de teste de comum-1.21.1/src/teste/ftbquests)
+// Testes automáticos (o jogo fecha sozinho e o resultado fica em run-jar/logs/latest.log):
+//   AUTOTRADUTOR_TESTE_SAIR=1     fecha quando a tradução dos mods termina
+//   AUTOTRADUTOR_TESTE_MISSOES=1  (com -PcomFtb) cria/abre um mundo, confere as missões traduzidas e fecha
+tasks.register("prepararMissoesDeTeste", Sync) {
+	from rootProject.file("comum-1.21.1/src/teste/ftbquests/quests")
+	into "run-jar/config/ftbquests/quests"
+}
+
+tasks.register("testeJar", net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+	mods.from(tasks.named("remapJar"))
+	mods.from(configurations.modsDeProducao)
+	if (project.hasProperty("comMods")) mods.from(fileTree("mods-de-teste") { include "*.jar" })
+	if (project.hasProperty("comFtb")) {
+		mods.from(configurations.modsFtb)
+		dependsOn "prepararMissoesDeTeste"
+	}
+	runDir = project.layout.projectDirectory.dir("run-jar")
+	javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
