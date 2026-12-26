@@ -7,6 +7,7 @@
 #   ferramentas/testar-no-jogo.sh NOME MÓDULO TAREFA [argumentos do gradle...]
 #   AUTOTRADUTOR_TESTE_MISSOES=1 ferramentas/testar-no-jogo.sh missoes fabric-1.21.1 testeJar -PcomFtb
 #   AUTOTRADUTOR_TESTE_SAIR=1 ferramentas/testar-no-jogo.sh simples neoforge-1.21.1 runTesteJar -PtesteJar
+#   AUTOTRADUTOR_TESTE_MISSOES=1 ferramentas/testar-no-jogo.sh missoes forge-1.20.1 forge -PcomFtb
 # Resultado em resultados-testes/MÓDULO-NOME-{gradle,kwin,jogo}.log (fora do Git). As variáveis AUTOTRADUTOR_TESTE_* passam direto.
 set -u
 NOME="$1"; MODULO="$2"; TAREFA="$3"; shift 3
@@ -15,10 +16,18 @@ mkdir -p resultados-testes
 S="$RAIZ/resultados-testes/$MODULO-$NOME"
 rm -f "$S".codigo "$S"-*.log
 # --project-cache-dir separado: dois testes de módulos diferentes podem rodar ao mesmo tempo.
+COMANDO="./gradlew --no-daemon --project-cache-dir .gradle/teste-$MODULO :$MODULO:$TAREFA $* --console=plain"
+# Forge 1.20.1: o Gradle só monta run-jar/mods; quem abre o jogo de produção é o testar-forge.py.
+if [ "$TAREFA" = forge ]; then
+	./gradlew --project-cache-dir ".gradle/teste-$MODULO" ":$MODULO:prepararModsDeTeste" ":$MODULO:prepararMissoesDeTeste" $* --console=plain \
+		> "$S-preparo.log" 2>&1 || { echo "o preparo falhou: $S-preparo.log"; exit 1; }
+	JAVA17="${JAVA17:-$(ls -d ~/.gradle/jdks/*-17-*/bin/java | head -1)}"
+	COMANDO="python3 ferramentas/testar-forge.py ${FORGE:-1.20.1-47.4.32} $JAVA17"
+fi
 cat > "$S.sessao.sh" <<EOS
 #!/bin/bash
 cd "$RAIZ"
-timeout 1500 ./gradlew --no-daemon --project-cache-dir ".gradle/teste-$MODULO" ":$MODULO:$TAREFA" $* --console=plain > "$S-gradle.log" 2>&1
+timeout 1500 $COMANDO > "$S-gradle.log" 2>&1
 echo \$? > "$S.codigo"
 EOS
 chmod +x "$S.sessao.sh"

@@ -1,0 +1,42 @@
+modLoader = "javafml"
+loaderVersion = "[47,)"
+license = "LGPL-3.0-only"
+issueTrackerURL = "https://github.com/kkauanh/autotradutor/issues"
+
+[[mods]]
+modId = "autotradutor"
+version = "${version}"
+displayName = "AutoTradutor"
+authors = "Kauan (kkauanh)"
+credits = "Modelo de tradução: OPUS-MT (Helsinki-NLP), CC-BY-4.0. Apoie (opcional): https://ko-fi.com/kkauanh"
+displayURL = "https://github.com/kkauanh/autotradutor"
+# Mod só do cliente: entrar em servidor sem ele não dá erro.
+displayTest = "IGNORE_ALL_VERSION"
+logoFile = "assets/autotradutor/icon.png"
+description = '''Traduz sozinho para português do Brasil os textos dos mods sem tradução (e as missões do FTB Quests), sem internet, enquanto você joga.
+
+AutoTradutor, por Kauan (kkauanh). Modelo de tradução: OPUS-MT (Helsinki-NLP), CC-BY-4.0.
+
+Apoie (opcional): Ko-fi ko-fi.com/kkauanh · Pix 50f3d58e-ee35-4d1a-ba60-c8587b1726a5'''
+
+[[dependencies.autotradutor]]
+modId = "forge"
+mandatory = true
+versionRange = "[47.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.autotradutor]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[1.20.1,1.20.2)"
+ordering = "NONE"
+side = "CLIENT"
+
+# FTB Quests: opcional, só garante que ele carregue antes.
+[[dependencies.autotradutor]]
+modId = "ftbquests"
+mandatory = false
+versionRange = "[2001,)"
+ordering = "AFTER"
+side = "CLIENT"

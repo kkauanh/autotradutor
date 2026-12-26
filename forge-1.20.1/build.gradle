@@ -1,0 +1,140 @@
+plugins {
+	id 'net.neoforged.moddev.legacyforge' version "${moddev_version}"
+}
+
+base {
+	archivesName = "autotradutor-forge-1.20.1"
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+// O que não depende de loader vem dos outros módulos, só lido (eles não mudam): telas, indicador, Mixins e teste das
+// missões da Fabric 1.20.1; Cliente e TestesNoJogo de comum-1.21.1, que servem igual na 1.20.1.
+def fontesComuns = tasks.register("fontesComuns", Sync) {
+	from(rootProject.file("fabric-1.20.1/src/main/java")) {
+		include "com/autotradutor/Indicador.java", "com/autotradutor/TelaApoie.java", "com/autotradutor/TelaTradutor.java"
+		include "com/autotradutor/ftbquests/TesteMissoes.java", "com/autotradutor/mixin/**"
+	}
+	from(rootProject.file("comum-1.21.1/src/main/java")) {
+		include "com/autotradutor/Cliente.java", "com/autotradutor/TestesNoJogo.java"
+	}
+	into layout.buildDirectory.dir("fontes-comuns")
+}
+// O motor (nucleo/) entra compilado dentro deste .jar.
+sourceSets.main.java.srcDir rootProject.file("nucleo/src/main/java")
+sourceSets.main.java.srcDir fontesComuns
+
+repositories {
+	mavenCentral()
+	// FTB Quests (e o que ele usa): só para compilar a ponte opcional e para o teste com missões.
+	exclusiveContent {
+		forRepository { maven { name = "FTB"; url = "https://maven.ftb.dev/releases" } }
+		filter { includeGroup "dev.ftb.mods" }
+	}
+	exclusiveContent {
+		forRepository { maven { name = "Architectury"; url = "https://maven.architectury.dev/" } }
+		filter { includeGroup "dev.architectury" }
+	}
+}
+
+configurations {
+	// FTB Quests e dependências, para o teste com missões (-PcomFtb).
+	modsFtb { transitive = false }
+	// O ONNX Runtime original, que reembalamos abaixo.
+	onnx { transitive = false }
+}
+
+legacyForge {
+	version = project.forge_version_1201
+	mods {
+		autotradutor {
+			sourceSet sourceSets.main
+		}
+	}
+}
+
+dependencies {
+	// FTB Quests: OPCIONAL. Só para compilar a ponte (pacote ftbquests e os Mixins); não vai no .jar nem é exigido.
+	modCompileOnly("dev.ftb.mods:ftb-quests-forge:${project.ftb_quests_version_forge_1201}") { transitive = false }
+	modCompileOnly("dev.ftb.mods:ftb-library-forge:${project.ftb_library_version_forge_1201}") { transitive = false }
+	modCompileOnly("dev.architectury:architectury-forge:${project.architectury_version_1201}") { transitive = false }
+	modsFtb "dev.ftb.mods:ftb-quests-forge:${project.ftb_quests_version_forge_1201}"
+	modsFtb "dev.ftb.mods:ftb-library-forge:${project.ftb_library_version_forge_1201}"
+	modsFtb "dev.ftb.mods:ftb-teams-forge:${project.ftb_teams_version_1201}"
+	modsFtb "dev.architectury:architectury-forge:${project.architectury_version_1201}"
+
+	compileOnly "com.microsoft.onnxruntime:onnxruntime:${project.onnxruntime_version}"
+	onnx "com.microsoft.onnxruntime:onnxruntime:${project.onnxruntime_version}"
+}
+
+// O Forge 1.20.1 ignora uma biblioteca comum dentro do .jar: só aceita com a marca FMLModType no manifesto.
+// Aqui a nossa cópia do ONNX Runtime é reembalada com essa marca (as classes e a parte nativa não mudam).
+def onnxParaForge = tasks.register("onnxParaForge", Jar) {
+	archiveBaseName = "onnxruntime-forge"
+	archiveVersion = project.onnxruntime_version
+	destinationDirectory = layout.buildDirectory.dir("onnx")
+	def arquivos = project.services.get(ArchiveOperations)
+	def original = configurations.onnx.elements.map { it.collect { f -> arquivos.zipTree(f) } }
+	from(original) { exclude "META-INF/MANIFEST.MF" }
+	manifest.attributes "FMLModType": "GAMELIBRARY", "Automatic-Module-Name": "com.microsoft.onnxruntime",
+			"Implementation-Title": "onnxruntime", "Implementation-Version": project.onnxruntime_version
+}
+def indiceJarJar = tasks.register("indiceJarJar") {
+	def v = project.onnxruntime_version
+	def saida = layout.buildDirectory.file("onnx/metadata.json")
+	inputs.property "v", v
+	outputs.file saida
+	doLast {
+		saida.get().asFile.text = """{"jars":[{"identifier":{"group":"com.microsoft.onnxruntime","artifact":"onnxruntime"},
+"version":{"range":"[${v},)","artifactVersion":"${v}"},"path":"META-INF/jarjar/onnxruntime-forge-${v}.jar","isObfuscated":false}]}"""
+	}
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+	filteringCharset = "UTF-8"
+	filesMatching("META-INF/mods.toml") {
+		expand "version": version
+	}
+	from(rootProject.file("fabric-1.20.1/src/main/resources")) {
+		include "autotradutor.ftbquests.mixins.json", "assets/**"
+	}
+}
+
+jar {
+	manifest.attributes "MixinConfigs": "autotradutor.ftbquests.mixins.json"
+	into("META-INF/jarjar") {
+		from onnxParaForge
+		from indiceJarJar
+	}
+}
+
+// Licenças e créditos dentro do .jar: a nossa (LGPL-3.0 + termo adicional de crédito), a GPL-3.0 em que ela se
+// apoia, os créditos do modelo e a licença MIT do ONNX Runtime, que vai embutido (a MIT exige o aviso em cada cópia).
+jar {
+	from(rootProject.file("LICENSE")) { rename { "LICENSE_autotradutor" } }
+	from(rootProject.file("COPYING")) { rename { "COPYING_autotradutor" } }
+	from(rootProject.file("NOTICE.md")) { rename { "NOTICE_autotradutor.md" } }
+	from(rootProject.file("CREDITOS.md")) { rename { "CREDITOS_autotradutor.md" } }
+	from(rootProject.file("terceiros/onnxruntime-LICENSE.txt")) { rename { "LICENSE_onnxruntime" } }
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 17
+	it.options.encoding = "UTF-8"
+}
+
+// Monta run-jar/mods/ para o teste num Forge de PRODUÇÃO (ferramentas/testar-forge.py): o jogo final usa nomes
+// diferentes dos do ambiente de desenvolvimento, então só esse teste prova que o .jar funciona.
+tasks.register("prepararModsDeTeste", Sync) {
+	from tasks.named("reobfJar")
+	if (project.hasProperty("comMods")) from(fileTree("mods-de-teste") { include "*.jar" })
+	if (project.hasProperty("comFtb")) from configurations.modsFtb
+	into "run-jar/mods"
+}
+
+tasks.register("prepararMissoesDeTeste", Sync) {
+	from rootProject.file("fabric-1.20.1/src/teste/ftbquests/quests")
+	into "run-jar/config/ftbquests/quests"
+}

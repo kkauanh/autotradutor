@@ -21,4 +21,4 @@ plugins {
 rootProject.name = 'autotradutor'
 
 // nucleo: o motor de tradução (Java puro). fabric/neoforge: a cola com cada versão do Minecraft.
-include 'nucleo', 'fabric', 'fabric-1.20.1', 'fabric-1.21.1', 'neoforge'
+include 'nucleo', 'fabric', 'fabric-1.20.1', 'fabric-1.21.1', 'forge-1.20.1', 'neoforge'
