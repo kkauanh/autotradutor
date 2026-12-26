@@ -260,6 +260,9 @@ votação anômala.
   (`fabric.mod.json` com `custom.modmenu.links`; nos portes Forge/NeoForge: `authors`,
   `credits`, `displayURL`, `issueTrackerURL` do `mods.toml`) e as licenças dentro do `.jar`
   (LGPL, GPL, NOTICE, CREDITOS e a MIT do ONNX Runtime, como no `jar {}` do fabric-1.20.1).
+- Ícone: `docs/logo.png` (512x512, original do autor; serve para README, Modrinth/CurseForge)
+  reduzido para 128x128 em `assets/autotradutor/icon.png` de cada versão (`"icon"` no
+  `fabric.mod.json`; nos portes Forge/NeoForge: `logoFile="assets/autotradutor/icon.png"`).
 - Doação: só links (Ko-fi) e a chave Pix; voluntária, sem vantagem no jogo; nada abre sozinho.
 - Rascunhos (`PLANO*.md`, `RELATORIO*.md`, `ROTEIRO*.md`, `resultados-*`) e `.claude/` ficam
   fora do Git (.gitignore). Nunca publicar os bundles de backup (ficam fora do repositório).

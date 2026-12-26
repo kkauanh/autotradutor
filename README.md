@@ -1,3 +1,5 @@
+<img src="docs/logo.png" alt="Ícone do AutoTradutor" width="128" align="right">
+
 # AutoTradutor
 
 **Traduz para português do Brasil os mods que não têm tradução: sozinho, enquanto você joga e
