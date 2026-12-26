@@ -248,6 +248,22 @@ prioridade aprovada. **Fase 2 PAUSADA** para o porte NeoForge 1.21.1.
 votos; assinatura digital do `aprovadas.json`; peso por reputação; alertas de
 votação anômala.
 
+## Licença, crédito e apoio (decisão do usuário, 25/12/2026)
+- Código: **LGPL-3.0-only + termo adicional de crédito** (GPL-3.0 §7b), em `NOTICE.md`;
+  `LICENSE` = LGPL-3.0, `COPYING` = GPL-3.0. Modelo: continua **CC-BY-4.0** (`CREDITOS.md`).
+- Nome público: **Kauan (kkauanh)**. NUNCA o nome/sobrenome do e-mail da empresa.
+- Todo arquivo de código novo começa com o aviso de 3 linhas (autor, `SPDX-License-Identifier:
+  LGPL-3.0-only`, termo adicional em NOTICE.md).
+- Crédito, Ko-fi e Pix ficam em `nucleo/.../Creditos.java` (uma fonte só). Cada versão do mod
+  precisa ter: a linha de crédito no log (já sai do `Motor.criar`), o rodapé com o crédito e o
+  botão "Apoie" na tela do AutoTradutor, autor/contato/link do Ko-fi nos metadados
+  (`fabric.mod.json` com `custom.modmenu.links`; nos portes Forge/NeoForge: `authors`,
+  `credits`, `displayURL`, `issueTrackerURL` do `mods.toml`) e as licenças dentro do `.jar`
+  (LGPL, GPL, NOTICE, CREDITOS e a MIT do ONNX Runtime, como no `jar {}` do fabric-1.20.1).
+- Doação: só links (Ko-fi) e a chave Pix; voluntária, sem vantagem no jogo; nada abre sozinho.
+- Rascunhos (`PLANO*.md`, `RELATORIO*.md`, `ROTEIRO*.md`, `resultados-*`) e `.claude/` ficam
+  fora do Git (.gitignore). Nunca publicar os bundles de backup (ficam fora do repositório).
+
 ## Regras
 - Não alterar os `.jar` de outros mods. O mod só injeta idioma em tempo de execução.
 - Trabalhar numa cópia/projeto próprio; nunca mexer no jogo instalado do usuário.

@@ -1,54 +1,51 @@
-# gradle
-
+# --- Gradle / IDEs ---
 .gradle/
 build/
 out/
 classes/
-
-# eclipse
-
-*.launch
-
-# idea
-
+bin/
 .idea/
 *.iml
 *.ipr
 *.iws
-
-# vscode
-
-.settings/
 .vscode/
-bin/
+.settings/
 .classpath
 .project
-
-# macos
-
+*.launch
 *.DS_Store
 
-# fabric
-
+# --- Jogo de teste (mundos, configs, logs, jars de outros autores) ---
 run/
-
-# java
-
+run-jar/
+mods-de-teste*/
+logs/
 hs_err_*.log
 replay_*.log
 *.hprof
 *.jfr
+*.log
 
-# logs soltos
-logs/
-
-# arquivos do modelo para subir no Hugging Face (grandes demais para o git)
+# --- Modelo de tradução (grande demais e com licença própria; fica no Hugging Face) ---
 modelo-hf/
-run-jar/
-mods-de-teste/
-mods-de-teste-ftb/
-resultados-noite/
+*.onnx
 
-# servidor (Cloudflare)
+# --- Servidor (Cloudflare): dependências e segredos locais ---
 node_modules/
 .wrangler/
+.dev.vars
+.env
+.env.*
+
+# --- Anotações pessoais e rascunhos (ficam só no PC do autor) ---
+.claude/
+CLAUDE.local.md
+PLANO*.md
+RELATORIO*.md
+ROTEIRO*.md
+resultados-*/
+notas/
+
+# --- Backups e cópias de segurança ---
+*.bundle
+*backup*/
